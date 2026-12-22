@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <title>Daylight · UI 原型示意</title>
 <style>
-  /* ========== Design Tokens (from UI_DESIGN.md) ========== */
   :root {
     --bg: #F7F5F0;
     --surface: #FFFFFF;
@@ -15,6 +14,7 @@
     --border: #D8D1C5;
     --border-strong: #BEB5A8;
     --accent: #A58E76;
+    --danger: #B5655D;
 
     --mark-terracotta: #C49A78;
     --mark-sage: #A8B49D;
@@ -55,7 +55,6 @@
     height: 100vh;
   }
 
-  /* ========== Left Sidebar ========== */
   .sidebar {
     background: var(--surface);
     border-right: 1px solid var(--border);
@@ -84,16 +83,28 @@
     padding: var(--sp-sm) var(--sp-md);
     border-radius: var(--r-md);
     color: var(--secondary);
-    cursor: default;
+    cursor: pointer;
     font-size: 14px;
+    user-select: none;
+    transition: background .15s, color .15s;
   }
+  .nav-item:hover { background: var(--surface-secondary); color: var(--primary); }
   .nav-item.active { background: var(--surface-secondary); color: var(--primary); font-weight: 500; }
   .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
 
   .sidebar-footer { margin-top: auto; display: flex; flex-direction: column; gap: var(--sp-sm); }
   .version { font-size: 12px; color: var(--tertiary); padding: 0 var(--sp-md); }
 
-  /* ========== Center Calendar Canvas ========== */
+  .center, .right {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .right { background: var(--surface); border-left: 1px solid var(--border); }
+
+  .view { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+  .view.active { display: flex; }
+
   .calendar-wrap {
     background: var(--bg);
     overflow: auto;
@@ -114,8 +125,9 @@
     border: 1px solid var(--border);
     border-radius: var(--r-md);
     display: grid; place-items: center;
-    cursor: default;
+    cursor: pointer;
     color: var(--secondary);
+    transition: background .15s, color .15s;
   }
   .icon-btn:hover { background: var(--surface-secondary); color: var(--primary); }
   .icon-btn svg { width: 16px; height: 16px; }
@@ -166,10 +178,11 @@
     color: var(--primary);
     border-radius: var(--r-sm);
     position: relative;
-    cursor: default;
+    cursor: pointer;
+    transition: background .12s;
   }
-  .day.other-month { color: var(--tertiary); }
-  .day:hover { background: var(--surface-secondary); }
+  .day.other-month { color: var(--tertiary); cursor: default; }
+  .day:hover:not(.other-month) { background: var(--surface-secondary); }
   .day.today { background: var(--surface-secondary); font-weight: 600; }
   .day.selected {
     background: var(--accent);
@@ -206,14 +219,6 @@
   .hint span { display: inline-flex; align-items: center; gap: 5px; }
   .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
 
-  /* ========== Right Journal Panel ========== */
-  .journal {
-    background: var(--surface);
-    border-left: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
   .journal-head {
     padding: var(--sp-xl) var(--sp-xl) var(--sp-lg);
     border-bottom: 1px solid var(--border);
@@ -236,6 +241,7 @@
     line-height: 1.7;
     color: var(--primary);
     white-space: pre-wrap;
+    outline: none;
   }
   .editor .muted { color: var(--tertiary); }
 
@@ -265,6 +271,7 @@
     border-radius: 50%;
     display: grid; place-items: center;
     color: #fff;
+    cursor: pointer;
   }
   .photo .del svg { width: 11px; height: 11px; }
   .photo.add-photo {
@@ -272,7 +279,9 @@
     display: grid; place-items: center;
     color: var(--secondary);
     border: 1px dashed var(--border-strong);
+    cursor: pointer;
   }
+  .photo.add-photo:hover { color: var(--primary); }
   .photo.add-photo svg { width: 22px; height: 22px; }
 
   .journal-foot {
@@ -287,7 +296,7 @@
   .save-status { display: inline-flex; align-items: center; gap: var(--sp-xs); }
   .save-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--mark-sage); }
 
-  .tag-row { display: flex; gap: var(--sp-sm); margin-top: var(--sp-lg); flex-wrap: wrap; }
+  .tag-row { display: flex; gap: var(--sp-sm); margin-top: var(--sp-lg); flex-wrap: wrap; align-items: center; }
   .tag {
     font-size: 12px;
     padding: 3px var(--sp-sm);
@@ -298,24 +307,142 @@
   }
   .tag .swatch { width: 8px; height: 8px; border-radius: 50%; }
 
-  /* divider indicators */
-  .divider {
-    background: var(--border);
-    cursor: col-resize;
-    width: 1px;
-    position: relative;
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px;
+    padding: 6px 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--secondary);
+    cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+    user-select: none;
   }
-  .divider::after {
-    content: '';
-    position: absolute;
-    top: 0; bottom: 0; left: -3px; right: -3px;
+  .btn:hover { background: var(--surface-secondary); color: var(--primary); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.primary:hover { background: #907a64; border-color: #907a64; }
+  .btn.danger { color: var(--danger); border-color: #e0c4bf; }
+  .btn.danger:hover { background: #f5e8e6; }
+  .btn.ghost { border-color: transparent; background: transparent; }
+
+  .recycle-wrap {
+    background: var(--bg);
+    overflow-y: auto;
+    padding: var(--sp-2xl);
+    flex: 1;
   }
+  .recycle-header {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: var(--sp-xl);
+  }
+  .recycle-title { font-size: 22px; font-weight: 600; }
+  .recycle-sub { font-size: 13px; color: var(--secondary); }
+
+  .recycle-list { display: flex; flex-direction: column; gap: var(--sp-md); }
+  .recycle-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: var(--sp-lg) var(--sp-xl);
+    display: flex;
+    align-items: center;
+    gap: var(--sp-lg);
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .recycle-item:hover { border-color: var(--border-strong); }
+  .recycle-item.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(165,142,118,.18); }
+  .recycle-item-main { flex: 1; min-width: 0; }
+  .recycle-item-date { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+  .recycle-item-preview {
+    font-size: 13px; color: var(--secondary);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .recycle-item-meta { font-size: 12px; color: var(--tertiary); margin-top: 4px; }
+  .recycle-item-actions { display: flex; gap: var(--sp-sm); flex-shrink: 0; }
+
+  .recycle-empty {
+    text-align: center;
+    color: var(--tertiary);
+    font-size: 14px;
+    padding: var(--sp-3xl) 0;
+  }
+
+  .settings-wrap {
+    background: var(--bg);
+    overflow-y: auto;
+    padding: var(--sp-3xl);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-lg);
+    text-align: center;
+  }
+  .settings-logo {
+    width: 56px; height: 56px;
+    background: var(--accent); border-radius: var(--r-lg);
+    display: grid; place-items: center; color: #fff;
+  }
+  .settings-name { font-size: 20px; font-weight: 600; }
+  .settings-desc { font-size: 13px; color: var(--secondary); max-width: 360px; line-height: 1.7; }
+  .settings-meta { font-size: 12px; color: var(--tertiary); }
+
+  .panel-empty {
+    flex: 1;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: var(--sp-sm);
+    color: var(--tertiary);
+    text-align: center;
+    padding: var(--sp-2xl);
+  }
+  .panel-empty .big { font-size: 32px; opacity: .4; }
+  .panel-empty .t1 { font-size: 15px; color: var(--secondary); }
+  .panel-empty .t2 { font-size: 12px; }
+
+  .modal-mask {
+    position: fixed; inset: 0;
+    background: rgba(41,40,36,.35);
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 100;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    background: var(--surface);
+    border-radius: var(--r-xl);
+    padding: var(--sp-2xl);
+    width: 380px;
+    max-width: 90vw;
+    box-shadow: 0 12px 40px rgba(0,0,0,.15);
+  }
+  .modal-title { font-size: 17px; font-weight: 600; margin-bottom: var(--sp-sm); }
+  .modal-desc { font-size: 13px; color: var(--secondary); line-height: 1.7; margin-bottom: var(--sp-xl); white-space: pre-line; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: var(--sp-sm); }
+
+  .toast {
+    position: fixed;
+    top: 24px; left: 50%;
+    transform: translateX(-50%) translateY(-8px);
+    background: var(--primary);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: var(--r-md);
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s, transform .2s;
+    z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
 <div class="app">
 
-  <!-- ===== Sidebar ===== -->
   <aside class="sidebar">
     <div class="brand">
       <span class="brand-mark">
@@ -323,16 +450,16 @@
       </span>
       Daylight
     </div>
-    <nav class="nav">
-      <div class="nav-item active">
+    <nav class="nav" id="nav">
+      <div class="nav-item active" data-view="calendar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
         日历
       </div>
-      <div class="nav-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
-        日记
+      <div class="nav-item" data-view="recycle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        回收站
       </div>
-      <div class="nav-item">
+      <div class="nav-item" data-view="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         设置
       </div>
@@ -342,133 +469,431 @@
     </div>
   </aside>
 
-  <!-- ===== Calendar ===== -->
-  <main class="calendar-wrap">
-    <div class="calendar-header">
-      <div class="year-title">2026 年</div>
-      <div class="calendar-tools">
-        <div class="icon-btn" title="上一年">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+  <div class="center">
+    <div class="view active" id="view-calendar">
+      <div class="calendar-wrap">
+        <div class="calendar-header">
+          <div class="year-title">2026 年</div>
+          <div class="calendar-tools">
+            <div class="icon-btn" title="上一年"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></div>
+            <div class="icon-btn" title="回到今天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+            <div class="icon-btn" title="下一年"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div>
+            <div class="icon-btn" title="缩小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M8 11h6"/></svg></div>
+            <div class="icon-btn" title="放大"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg></div>
+          </div>
         </div>
-        <div class="icon-btn" title="回到今天">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <div class="year-grid" id="yearGrid"></div>
+        <div class="hint">
+          <span><i class="legend-dot" style="background:var(--primary)"></i>有日记</span>
+          <span><i class="legend-dot" style="background:var(--mark-terracotta)"></i>暖棕</span>
+          <span><i class="legend-dot" style="background:var(--mark-sage)"></i>鼠尾草绿</span>
+          <span><i class="legend-dot" style="background:var(--mark-blue)"></i>柔和蓝</span>
+          <span><i class="legend-dot" style="background:var(--mark-rose)"></i>柔和粉</span>
+          <span><i class="legend-dot" style="background:var(--mark-lavender)"></i>淡紫</span>
+          <span style="margin-left:auto">提示：点击左侧导航切换视图 · 点击日期查看日记 · 删除日记会移入回收站</span>
         </div>
-        <div class="icon-btn" title="下一年">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </div>
+    </div>
+
+    <div class="view" id="view-recycle">
+      <div class="recycle-wrap">
+        <div class="recycle-header">
+          <div class="recycle-title">回收站</div>
+          <div class="recycle-sub" id="recycleCount">0 篇已删除日记</div>
         </div>
-        <div class="icon-btn" title="缩小">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M8 11h6"/></svg>
+        <div class="recycle-list" id="recycleList"></div>
+      </div>
+    </div>
+
+    <div class="view" id="view-settings">
+      <div class="settings-wrap">
+        <div class="settings-logo">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
         </div>
-        <div class="icon-btn" title="放大">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>
+        <div class="settings-name">Daylight</div>
+        <div class="settings-desc">本地优先的个人生活记录应用。具体设置项将在后续版本提供，v0.1 仅保留入口。</div>
+        <div class="settings-meta">版本 v0.1 · 数据目录：项目根 /data</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="view active" id="panel-journal">
+      <div class="journal-head">
+        <div class="journal-date" id="jDate">12 月 22 日</div>
+        <div class="journal-weekday" id="jWeekday">星期二 · 今天</div>
+        <div class="tag-row" id="jTags"></div>
+      </div>
+      <div class="journal-body" id="jBody"></div>
+      <div class="journal-foot">
+        <span class="save-status"><span class="save-dot"></span><span id="jSave">已自动保存</span></span>
+        <span id="jWords"></span>
+      </div>
+    </div>
+
+    <div class="view" id="panel-recycle">
+      <div class="panel-empty" id="recycleDetailEmpty">
+        <div class="big">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        </div>
+        <div class="t1">选择左侧一条记录查看详情</div>
+        <div class="t2">回收站中的日记已不在日历上显示</div>
+      </div>
+      <div style="display:none;flex:1;flex-direction:column;overflow:hidden" id="recycleDetail">
+        <div class="journal-head">
+          <div class="journal-date" id="rdDate"></div>
+          <div class="journal-weekday" id="rdMeta"></div>
+        </div>
+        <div class="journal-body" id="rdBody"></div>
+        <div class="journal-foot" style="justify-content:center;gap:12px">
+          <span class="btn primary" id="btnRestore">恢复日记</span>
+          <span class="btn danger" id="btnHardDelete">彻底删除</span>
         </div>
       </div>
     </div>
 
-    <div class="year-grid" id="yearGrid"></div>
-
-    <div class="hint">
-      <span><i class="legend-dot" style="background:var(--primary)"></i>有日记</span>
-      <span><i class="legend-dot" style="background:var(--mark-terracotta)"></i>暖棕</span>
-      <span><i class="legend-dot" style="background:var(--mark-sage)"></i>鼠尾草绿</span>
-      <span><i class="legend-dot" style="background:var(--mark-blue)"></i>柔和蓝</span>
-      <span><i class="legend-dot" style="background:var(--mark-rose)"></i>柔和粉</span>
-      <span><i class="legend-dot" style="background:var(--mark-lavender)"></i>淡紫</span>
-      <span style="margin-left:auto">提示：中央为可缩放/平移的固定画布，月份不随窗口重排</span>
-    </div>
-  </main>
-
-  <!-- ===== Journal ===== -->
-  <section class="journal">
-    <div class="journal-head">
-      <div class="journal-date">12 月 22 日</div>
-      <div class="journal-weekday">星期二 · 今天</div>
-      <div class="tag-row">
-        <span class="tag"><i class="swatch" style="background:var(--mark-sage)"></i>标记</span>
-      </div>
-    </div>
-    <div class="journal-body">
-      <div class="editor">今天把 Daylight 的开发文档都梳理完了，PRD、技术设计和 UI 规范对齐之后，感觉方向清晰了很多。
-
-下午开始搭工程骨架，monorepo 用 npm workspaces，前后端分离，本地 Node 服务 + SQLite。
-
-晚上想了想 Calendar 的缩放交互，固定 4×3 画布这个决定挺关键的——月份不重排，用户才能建立稳定的空间记忆。</div>
-
-      <div class="attach-title">图片附件</div>
-      <div class="photo-grid">
-        <div class="photo" style="background-image:url('https://picsum.photos/seed/dl1/300/300')">
-          <span class="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
-        </div>
-        <div class="photo" style="background-image:url('https://picsum.photos/seed/dl2/300/300')">
-          <span class="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></span>
-        </div>
-        <div class="photo add-photo">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-        </div>
-      </div>
-    </div>
-    <div class="journal-foot">
-      <span class="save-status"><span class="save-dot"></span>已自动保存 · 14:32</span>
-      <span>312 字</span>
-    </div>
-  </section>
+    <div class="view" id="panel-settings-spacer"></div>
+  </div>
 </div>
 
+<div class="modal-mask" id="modal">
+  <div class="modal">
+    <div class="modal-title" id="modalTitle"></div>
+    <div class="modal-desc" id="modalDesc"></div>
+    <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
 <script>
-  // 生成 2026 年 12 个月的日历网格（示意，数据为静态演示）
   const months = [
-    {name:'一月', year:2026, firstDay:4, days:31},  // 2026-01-01 周四
-    {name:'二月', year:2026, firstDay:0, days:28},  // 周日
-    {name:'三月', year:2026, firstDay:0, days:31},
-    {name:'四月', year:2026, firstDay:3, days:30},
-    {name:'五月', year:2026, firstDay:5, days:31},
-    {name:'六月', year:2026, firstDay:1, days:30},
-    {name:'七月', year:2026, firstDay:3, days:31},
-    {name:'八月', year:2026, firstDay:6, days:31},
-    {name:'九月', year:2026, firstDay:2, days:30},
-    {name:'十月', year:2026, firstDay:4, days:31},
-    {name:'十一月', year:2026, firstDay:0, days:30},
-    {name:'十二月', year:2026, firstDay:2, days:31, current:true},
+    {name:'一月', firstDay:4, days:31},
+    {name:'二月', firstDay:0, days:28},
+    {name:'三月', firstDay:0, days:31},
+    {name:'四月', firstDay:3, days:30},
+    {name:'五月', firstDay:5, days:31},
+    {name:'六月', firstDay:1, days:30},
+    {name:'七月', firstDay:3, days:31},
+    {name:'八月', firstDay:6, days:31},
+    {name:'九月', firstDay:2, days:30},
+    {name:'十月', firstDay:4, days:31},
+    {name:'十一月', firstDay:0, days:30},
+    {name:'十二月', firstDay:2, days:31, current:true},
   ];
   const weekdays = ['日','一','二','三','四','五','六'];
+  const TODAY = '2026-12-22';
 
-  // 示意数据：有日记的日期 / 有颜色标记的日期
-  const journals = new Set(['2026-1-5','2026-1-12','2026-2-8','2026-2-14','2026-3-3','2026-3-20','2026-4-10','2026-5-1','2026-5-18','2026-6-6','2026-7-4','2026-7-22','2026-8-15','2026-9-9','2026-10-1','2026-10-20','2026-11-11','2026-12-2','2026-12-15','2026-12-22']);
   const marks = {
     '2026-1-1':'#C49A78','2026-2-14':'#D9A5A0','2026-3-8':'#A8B49D','2026-4-1':'#9EB3C5',
     '2026-5-20':'#B6A9C9','2026-6-1':'#C49A78','2026-7-7':'#A8B49D','2026-8-8':'#D9A5A0',
     '2026-9-10':'#9EB3C5','2026-10-1':'#B6A9C9','2026-11-11':'#C49A78','2026-12-22':'#A8B49D',
     '2026-12-25':'#D9A5A0','2026-12-31':'#9EB3C5'
   };
-  const TODAY = '2026-12-22';
-  const SELECTED = '2026-12-22';
 
-  const grid = document.getElementById('yearGrid');
-  months.forEach((m, mi) => {
-    const card = document.createElement('div');
-    card.className = 'month-card';
-    let html = `<div class="month-title ${m.current?'current':''}">${m.name}</div>`;
-    html += '<div class="weekdays">' + weekdays.map(w=>`<div>${w}</div>`).join('') + '</div>';
-    html += '<div class="days">';
-    for (let i=0;i<m.firstDay;i++) html += '<div class="day other-month"></div>';
-    for (let d=1; d<=m.days; d++) {
-      const key = `2026-${mi+1}-${d}`;
-      const cls = ['day'];
-      if (key === TODAY) cls.push('today');
-      if (key === SELECTED) cls.push('selected');
-      let mk = '';
-      if (journals.has(key) || marks[key]) {
-        mk = '<span class="markers">';
-        if (journals.has(key)) mk += '<span class="journal-dot"></span>';
-        if (marks[key]) mk += `<span class="color-dot" style="background:${marks[key]}"></span>`;
-        mk += '</span>';
+  const state = {
+    view: 'calendar',
+    selected: '2026-12-22',
+    selectedRecycleId: null,
+    journals: {
+      '2026-1-5': { content:'新年第一周，节奏还在调整。', photos:0 },
+      '2026-1-12': { content:'读完了一本书，做了些笔记。', photos:1 },
+      '2026-2-8': { content:'天气回暖，出门走了走。', photos:0 },
+      '2026-3-3': { content:'开始整理过去一年的照片。', photos:2 },
+      '2026-4-10': { content:'春天的光线很好。', photos:0 },
+      '2026-5-1': { content:'假期第一天，睡到自然醒。', photos:1 },
+      '2026-6-6': { content:'换了新的工作节奏。', photos:0 },
+      '2026-7-4': { content:'夏天来了，晚上很安静。', photos:0 },
+      '2026-8-15': { content:'和朋友吃了顿饭，聊了很久。', photos:1 },
+      '2026-9-9': { content:'秋天的第一杯咖啡。', photos:0 },
+      '2026-10-1': { content:'假期开始，整理房间。', photos:0 },
+      '2026-10-20': { content:'天气转凉，加了件外套。', photos:0 },
+      '2026-11-11': { content:'一年过得真快。', photos:0 },
+      '2026-12-2': { content:'十二月的第一天，列了下本月的小目标。', photos:0 },
+      '2026-12-15': { content:'把 Daylight 的开发文档都梳理完了，方向清晰了很多。', photos:0 },
+      '2026-12-22': { content:'今天把 Daylight 的开发文档都梳理完了，PRD、技术设计和 UI 规范对齐之后，感觉方向清晰了很多。\n\n下午开始搭工程骨架，monorepo 用 npm workspaces，前后端分离，本地 Node 服务 + SQLite。\n\n晚上想了想 Calendar 的缩放交互，固定 4×3 画布这个决定挺关键的——月份不重排，用户才能建立稳定的空间记忆。', photos:2 },
+    },
+    recycle: [
+      { id:'r1', date:'2026-3-20', deletedAt:'2026-04-02 21:10', content:'这篇写得太碎了，先删掉，之后重新整理。', photos:0 },
+      { id:'r2', date:'2026-7-22', deletedAt:'2026-08-01 09:45', content:'重复记录了同一天的内容，保留另一篇即可。', photos:1 },
+      { id:'r3', date:'2026-12-18', deletedAt:'2026-12-20 22:30', content:'临时写的草稿，还没想好要不要留。先放回收站。', photos:0 },
+    ],
+  };
+
+  function fmtDate(key) {
+    const [y,m,d] = key.split('-').map(Number);
+    return `${m} 月 ${d} 日`;
+  }
+  function weekdayOf(key) {
+    const [y,m,d] = key.split('-').map(Number);
+    const w = new Date(y, m-1, d).getDay();
+    return `星期${weekdays[w]}`;
+  }
+
+  const $ = (id) => document.getElementById(id);
+
+  function renderCalendar() {
+    const grid = $('yearGrid');
+    grid.innerHTML = '';
+    months.forEach((m, mi) => {
+      const card = document.createElement('div');
+      card.className = 'month-card';
+      let html = `<div class="month-title ${m.current?'current':''}">${m.name}</div>`;
+      html += '<div class="weekdays">' + weekdays.map(w=>`<div>${w}</div>`).join('') + '</div>';
+      html += '<div class="days">';
+      for (let i=0;i<m.firstDay;i++) html += '<div class="day other-month"></div>';
+      for (let d=1; d<=m.days; d++) {
+        const key = `2026-${mi+1}-${d}`;
+        const cls = ['day'];
+        if (key === TODAY) cls.push('today');
+        if (key === state.selected) cls.push('selected');
+        let mk = '';
+        const hasJournal = state.journals[key];
+        const hasMark = marks[key];
+        if (hasJournal || hasMark) {
+          mk = '<span class="markers">';
+          if (hasJournal) mk += '<span class="journal-dot"></span>';
+          if (hasMark) mk += `<span class="color-dot" style="background:${hasMark}"></span>`;
+          mk += '</span>';
+        }
+        html += `<div class="${cls.join(' ')}" data-key="${key}">${d}${mk}</div>`;
       }
-      html += `<div class="${cls.join(' ')}">${d}${mk}</div>`;
+      html += '</div>';
+      card.innerHTML = html;
+      grid.appendChild(card);
+    });
+    grid.querySelectorAll('.day[data-key]').forEach(el => {
+      el.addEventListener('click', () => {
+        state.selected = el.dataset.key;
+        renderCalendar();
+        renderJournal();
+      });
+    });
+  }
+
+  function renderJournal() {
+    const key = state.selected;
+    const j = state.journals[key];
+    $('jDate').textContent = fmtDate(key);
+    $('jWeekday').textContent = weekdayOf(key) + (key === TODAY ? ' · 今天' : '');
+
+    const tags = $('jTags');
+    tags.innerHTML = '';
+    if (marks[key]) {
+      const t = document.createElement('span');
+      t.className = 'tag';
+      t.innerHTML = `<i class="swatch" style="background:${marks[key]}"></i>标记`;
+      tags.appendChild(t);
     }
-    html += '</div>';
-    card.innerHTML = html;
-    grid.appendChild(card);
+    const del = document.createElement('span');
+    del.className = 'btn danger';
+    del.style.marginLeft = 'auto';
+    del.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>移入回收站`;
+    del.addEventListener('click', () => {
+      if (!j) { toast('该日期暂无日记'); return; }
+      confirmModal(
+        '移入回收站',
+        `确定删除 ${fmtDate(key)} 的日记吗？\n日记将移入回收站，附件暂时保留，可在回收站恢复或彻底删除。`,
+        () => softDelete(key)
+      );
+    });
+    tags.appendChild(del);
+
+    const body = $('jBody');
+    if (j) {
+      body.innerHTML = `
+        <div class="editor">${j.content.replace(/\n/g,'<br>')}</div>
+        <div class="attach-title">图片附件</div>
+        <div class="photo-grid">
+          ${j.photos >= 1 ? `<div class="photo" style="background-image:url('https://picsum.photos/seed/dl1/300/300')"><span class="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></span></div>` : ''}
+          ${j.photos >= 2 ? `<div class="photo" style="background-image:url('https://picsum.photos/seed/dl2/300/300')"><span class="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></span></div>` : ''}
+          <div class="photo add-photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div>
+        </div>`;
+      $('jSave').textContent = '已自动保存';
+      $('jWords').textContent = j.content.replace(/\s/g,'').length + ' 字';
+    } else {
+      body.innerHTML = `
+        <div class="editor muted">这一天还没有日记。\n\n点击这里开始记录……</div>`;
+      $('jSave').textContent = '未创建';
+      $('jWords').textContent = '';
+    }
+  }
+
+  function renderRecycle() {
+    const list = $('recycleList');
+    list.innerHTML = '';
+    $('recycleCount').textContent = `${state.recycle.length} 篇已删除日记`;
+    if (state.recycle.length === 0) {
+      list.innerHTML = '<div class="recycle-empty">回收站是空的</div>';
+      state.selectedRecycleId = null;
+      renderRecycleDetail();
+      return;
+    }
+    state.recycle.sort((a,b) => b.deletedAt.localeCompare(a.deletedAt));
+    state.recycle.forEach(item => {
+      const el = document.createElement('div');
+      el.className = 'recycle-item' + (item.id === state.selectedRecycleId ? ' selected' : '');
+      el.innerHTML = `
+        <div class="recycle-item-main">
+          <div class="recycle-item-date">${fmtDate(item.date)}</div>
+          <div class="recycle-item-preview">${item.content}</div>
+          <div class="recycle-item-meta">删除于 ${item.deletedAt} · ${item.photos} 个附件</div>
+        </div>
+        <div class="recycle-item-actions">
+          <span class="btn primary" data-action="restore">恢复</span>
+          <span class="btn danger" data-action="hard">彻底删除</span>
+        </div>`;
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-action]')) return;
+        state.selectedRecycleId = item.id;
+        renderRecycle();
+      });
+      el.querySelector('[data-action="restore"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        restoreItem(item.id);
+      });
+      el.querySelector('[data-action="hard"]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        hardDeleteItem(item.id);
+      });
+      list.appendChild(el);
+    });
+    renderRecycleDetail();
+  }
+
+  function renderRecycleDetail() {
+    const item = state.recycle.find(x => x.id === state.selectedRecycleId);
+    const empty = $('recycleDetailEmpty');
+    const detail = $('recycleDetail');
+    if (!item) {
+      empty.style.display = 'flex';
+      detail.style.display = 'none';
+      return;
+    }
+    empty.style.display = 'none';
+    detail.style.display = 'flex';
+    $('rdDate').textContent = fmtDate(item.date) + '（已删除）';
+    $('rdMeta').textContent = `删除于 ${item.deletedAt} · ${weekdayOf(item.date)}`;
+    $('rdBody').innerHTML = `<div class="editor muted" style="min-height:60px">${item.content.replace(/\n/g,'<br>')}</div>`;
+  }
+
+  function softDelete(key) {
+    const j = state.journals[key];
+    if (!j) return;
+    delete state.journals[key];
+    state.recycle.push({
+      id: 'r' + Date.now(),
+      date: key,
+      deletedAt: '2026-12-22 ' + new Date().toTimeString().slice(0,5),
+      content: j.content,
+      photos: j.photos || 0,
+    });
+    renderCalendar();
+    renderJournal();
+    toast('已移入回收站');
+  }
+
+  function restoreItem(id) {
+    const idx = state.recycle.findIndex(x => x.id === id);
+    if (idx < 0) return;
+    const item = state.recycle[idx];
+    if (state.journals[item.date]) {
+      confirmModal(
+        '恢复冲突',
+        `${fmtDate(item.date)} 已存在一篇正常日记，无法直接恢复。\n\n请先处理现有日记（删除或移入回收站），再恢复这篇。后端不会静默覆盖。`,
+        null,
+        { onlyOk: true }
+      );
+      return;
+    }
+    state.journals[item.date] = { content: item.content, photos: item.photos };
+    state.recycle.splice(idx, 1);
+    if (state.selectedRecycleId === id) state.selectedRecycleId = null;
+    renderRecycle();
+    renderCalendar();
+    toast('已恢复到 ' + fmtDate(item.date));
+  }
+
+  function hardDeleteItem(id) {
+    const item = state.recycle.find(x => x.id === id);
+    if (!item) return;
+    confirmModal(
+      '彻底删除',
+      `确定彻底删除 ${fmtDate(item.date)} 的日记吗？\n将同时删除 ${item.photos} 个附件，此操作不可恢复。`,
+      () => {
+        const idx = state.recycle.findIndex(x => x.id === id);
+        if (idx >= 0) state.recycle.splice(idx, 1);
+        if (state.selectedRecycleId === id) state.selectedRecycleId = null;
+        renderRecycle();
+        toast('已彻底删除');
+      }
+    );
+  }
+
+  function switchView(view) {
+    state.view = view;
+    document.querySelectorAll('.nav-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.view === view);
+    });
+    document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+    $('view-' + view).classList.add('active');
+
+    $('panel-journal').classList.remove('active');
+    $('panel-recycle').classList.remove('active');
+    $('panel-settings-spacer').classList.remove('active');
+    if (view === 'calendar') $('panel-journal').classList.add('active');
+    else if (view === 'recycle') $('panel-recycle').classList.add('active');
+    else $('panel-settings-spacer').classList.add('active');
+
+    if (view === 'recycle') renderRecycle();
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  function confirmModal(title, desc, onConfirm, opts) {
+    $('modalTitle').textContent = title;
+    $('modalDesc').textContent = desc;
+    const actions = $('modalActions');
+    actions.innerHTML = '';
+    if (opts && opts.onlyOk) {
+      const ok = document.createElement('span');
+      ok.className = 'btn primary';
+      ok.textContent = '知道了';
+      ok.addEventListener('click', closeModal);
+      actions.appendChild(ok);
+    } else {
+      const cancel = document.createElement('span');
+      cancel.className = 'btn ghost';
+      cancel.textContent = '取消';
+      cancel.addEventListener('click', closeModal);
+      const ok = document.createElement('span');
+      ok.className = 'btn primary';
+      ok.textContent = '确定';
+      ok.addEventListener('click', () => { closeModal(); onConfirm && onConfirm(); });
+      actions.appendChild(cancel);
+      actions.appendChild(ok);
+    }
+    $('modal').classList.add('show');
+  }
+  function closeModal() { $('modal').classList.remove('show'); }
+  $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+
+  $('btnRestore').addEventListener('click', () => state.selectedRecycleId && restoreItem(state.selectedRecycleId));
+  $('btnHardDelete').addEventListener('click', () => state.selectedRecycleId && hardDeleteItem(state.selectedRecycleId));
+
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.addEventListener('click', () => switchView(el.dataset.view));
   });
+
+  renderCalendar();
+  renderJournal();
 </script>
 </body>
 </html>
