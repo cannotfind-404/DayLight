@@ -1,0 +1,95 @@
+# Daylight
+
+Local-first 的个人生活管理系统。以年度日历为载体，记录每一天的文字与图片，数据完全保存在本地。
+
+当前版本：**v0.1（开发中）**——阶段 A（工程初始化）、B（后端基础设施）、C（数据层）已完成，阶段 D（后端 API）待开始。详见 [PLAN.md](./PLAN.md)。
+
+## 技术栈
+
+| 层 | 技术 |
+|---|---|
+| 前端 | Vue 3 + TypeScript + Vite |
+| 后端 | Node.js + Express + TypeScript |
+| 数据库 | SQLite（better-sqlite3，WAL 模式）+ Drizzle ORM |
+| 文件存储 | 本地文件系统（附件相对路径 `YYYY/MM/{uuid}.{ext}`） |
+| 测试 | Vitest（后端） |
+| 架构 | npm workspaces monorepo + 分层架构（Presentation / Application / Domain / Infrastructure） |
+
+## 仓库结构
+
+```
+daylight/
+├── apps/
+│   ├── server/        # 后端服务（Express + SQLite + Drizzle）
+│   └── web/           # 前端应用（Vue 3 + Vite）
+├── packages/
+│   └── contracts/     # 前后端共享的 API 类型与 Zod schema
+├── docs/              # 产品与技术文档
+├── PLAN.md            # 开发计划与进度日志
+└── AGENTS.md          # 开发协作规范
+```
+
+## 快速开始
+
+环境要求：Node.js（建议 20+）、npm。
+
+```bash
+# 安装依赖（monorepo，根目录执行一次即可）
+npm install
+
+# 同时启动前端与后端开发服务器
+npm run dev
+#   前端：http://localhost:5173  （/api 代理到后端）
+#   后端：http://127.0.0.1:3001
+```
+
+单独运行：
+
+```bash
+npm run dev:server   # 仅后端（tsx watch，热重载）
+npm run dev:web      # 仅前端（vite）
+```
+
+### 常用命令
+
+| 命令 | 说明 |
+|---|---|
+| `npm test` | 运行后端全部测试 |
+| `npm run type-check` | 全工作区类型检查（contracts / server / web） |
+| `npm run build` | 构建后端与前端产物 |
+
+后端工作区内也可单独执行（在 `apps/server` 下）：`npm run test`、`npm run test:watch`、`npm run build`、`npm run type-check`。
+
+测试规范与已知陷阱见 [docs/TEST.md](./docs/TEST.md)。
+
+## 数据目录
+
+默认数据落在项目根目录 `data/` 下：
+
+- `data/database/daylight.db` — SQLite 数据库（含 WAL 模式）
+- `data/attachments/` — 图片附件物理文件（按 `YYYY/MM/` 分目录）
+- `data/logs/` — 日志
+
+可通过环境变量覆盖：`DAYLIGHT_DATA_DIR`（数据根目录）、`PORT`（后端端口，默认 3001）、`DAYLIGHT_HOST`（监听地址，默认 `127.0.0.1`）。
+
+> 附件在数据库中只保存**相对路径**，实际文件由后端用数据目录拼接读写，因此数据目录整体迁移后仍可正常访问。
+
+## 文档索引
+
+开始任何开发前，先阅读相关文档：
+
+- 产品理念：[docs/LIFE.md](./docs/LIFE.md)
+- 产品需求：[docs/PRD_v0.1.md](./docs/PRD_v0.1.md)
+- 技术架构：[docs/TECH_DESIGN.md](./docs/TECH_DESIGN.md)
+- UI 设计：[docs/UI_DESIGN.md](./docs/UI_DESIGN.md)
+- 测试规范：[docs/TEST.md](./docs/TEST.md)
+- 开发计划与进度：[PLAN.md](./PLAN.md)
+- 协作规范：[AGENTS.md](./AGENTS.md)
+
+## 开发约定
+
+- 数据库结构变更必须通过 **Migration**（`drizzle-kit`）管理，禁止直接改表。
+- UI 不直接访问数据库，业务逻辑与 UI 分离。
+- 遵循 TypeScript Strict Mode，避免 `any`。
+- 每完成一个任务或阶段，同步更新 `PLAN.md` 的验收 checklist 与进度日志。
+- 不提前实现未来功能，不进行没有实际必要的抽象。

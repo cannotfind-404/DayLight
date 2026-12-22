@@ -22,6 +22,7 @@ Daylight 是一个 Local-first 的个人生活管理系统。
 - 产品需求：`docs/PRD_v0.1.md`
 - 技术架构：`docs/TECH_DESIGN.md`
 - UI 设计：`docs/UI_DESIGN.md`
+- 测试规范：`docs/TEST.md`
 - 开发计划：`PLAN.md`（如已创建，位于项目根目录）
 
 如果文档之间存在冲突、歧义或信息不足，先向用户说明，不要擅自决定。
