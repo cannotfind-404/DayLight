@@ -58,6 +58,19 @@ export function createAttachmentRouter(service: AttachmentService): Router {
     }
   });
 
+  router.get('/:id', async (req, res, next) => {
+    try {
+      const id = parseOrThrow(IdSchema, req.params.id);
+      const { data, mimeType } = await service.read(id);
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Content-Length', String(data.length));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(data);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.delete('/:id', async (req, res, next) => {
     try {
       const id = parseOrThrow(IdSchema, req.params.id);

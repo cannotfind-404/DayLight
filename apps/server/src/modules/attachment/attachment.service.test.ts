@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, expect, it, vi, beforeAll, beforeEach, afterAll } from 'vitest';
 import { mkdtempSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +7,9 @@ import { DrizzleJournalRepository } from '../journal/drizzle-journal.repository.
 import { AttachmentService } from './attachment.service.js';
 import { LocalFileStorage } from '../../infrastructure/storage/local-file-storage.js';
 import { MAX_FILE_SIZE } from '../../infrastructure/storage/file-storage.js';
-import { NotFoundError, ValidationError } from '../../shared/errors.js';
+import type { FileStorage, ReadFile, StoredFile } from '../../infrastructure/storage/file-storage.js';
+import { NotFoundError, StorageError, ValidationError } from '../../shared/errors.js';
+import { logger } from '../../shared/logger.js';
 import { TestDatabase } from '../../test/test-db.js';
 import type { JournalAttachmentRepository } from './attachment.repository.js';
 import type { JournalAttachment } from './types.js';
@@ -43,6 +45,21 @@ class ThrowingCreateRepo implements JournalAttachmentRepository {
   }
   async countByJournalId(): Promise<number> {
     return 0;
+  }
+}
+
+class ThrowingReadStorage implements FileStorage {
+  async save(): Promise<StoredFile> {
+    throw new Error('unused');
+  }
+  async get(): Promise<ReadFile | null> {
+    throw new StorageError('simulated read failure');
+  }
+  async delete(): Promise<boolean> {
+    return false;
+  }
+  async exists(): Promise<boolean> {
+    return false;
   }
 }
 
@@ -167,5 +184,68 @@ describe('AttachmentService', () => {
       failingService.upload({ journalId: journal.id, data: png, mimeType: 'image/png' }),
     ).rejects.toThrow('simulated db failure');
     expect(countFiles(tmpDir)).toBe(0);
+  });
+
+  it('read returns the file data and the db mime type', async () => {
+    const journal = await journalRepo.create({ date: '2026-09-01', content: 'x' });
+    const attachment = await service.upload({
+      journalId: journal.id,
+      data: png,
+      mimeType: 'image/png',
+    });
+
+    const result = await service.read(attachment.id);
+    expect(result.data.equals(png)).toBe(true);
+    expect(result.mimeType).toBe('image/png');
+  });
+
+  it('read rejects a missing attachment with NotFoundError', async () => {
+    await expect(service.read('missing')).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('read rejects a missing physical file with NotFoundError and logs warn', async () => {
+    const journal = await journalRepo.create({ date: '2026-09-02', content: 'x' });
+    const attachment = await service.upload({
+      journalId: journal.id,
+      data: png,
+      mimeType: 'image/png',
+    });
+    await storage.delete(attachment.filePath);
+
+    const warnSpy = vi.spyOn(logger, 'warn');
+    await expect(service.read(attachment.id)).rejects.toBeInstanceOf(NotFoundError);
+    expect(warnSpy).toHaveBeenCalledWith(
+      'attachment_file_missing_on_read',
+      expect.objectContaining({
+        id: attachment.id,
+        filePath: attachment.filePath,
+      }),
+    );
+    warnSpy.mockRestore();
+  });
+
+  it('read propagates a non-ENOENT storage error and logs error', async () => {
+    const journal = await journalRepo.create({ date: '2026-09-03', content: 'x' });
+    const attachment = await service.upload({
+      journalId: journal.id,
+      data: png,
+      mimeType: 'image/png',
+    });
+
+    const failingService = new AttachmentService(
+      attachmentRepo,
+      new ThrowingReadStorage(),
+      journalRepo,
+    );
+    const errorSpy = vi.spyOn(logger, 'error');
+    await expect(failingService.read(attachment.id)).rejects.toBeInstanceOf(StorageError);
+    expect(errorSpy).toHaveBeenCalledWith(
+      'attachment_file_read_failed',
+      expect.objectContaining({
+        id: attachment.id,
+        filePath: attachment.filePath,
+      }),
+    );
+    errorSpy.mockRestore();
   });
 });

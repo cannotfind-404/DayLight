@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2、D3、D4、D5 已完成，下一阶段 D6 待开始）
+> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2、D3、D4、D5、D6 已完成，下一阶段 D7 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -10,6 +10,18 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-22 阶段 D · D6 完成（附件访问端点）
+
+- **内容**：新增 `GET /api/v1/attachments/:id` 附件读取端点，严格遵循用户确认的 6 项要求，未扩大改动范围：
+  - **Storage 层错误分类**（`local-file-storage.ts` 的 `get`）：由「`existsSync` + `readFileSync`」改为 `try/catch` 包裹 `readFileSync`；仅 `isNotFoundError`（ENOENT）时返回 `null`，其余读取异常（权限不足 / 磁盘 IO 等）抛出 `StorageError`（→ 500），不统一转 404。
+  - **Service 层**（`attachment.service.ts` 新增 `read(id)`）：记录不存在 → `NotFoundError`（404）；记录存在但物理文件缺失 → `warn` 日志 `attachment_file_missing_on_read` + `NotFoundError`（404）；其他存储读取异常 → `error` 日志 `attachment_file_read_failed`（含 `id`/`filePath`/`reason`，不含正文等隐私）+ 原样透传（500）。
+  - **路由层**（`attachment.routes.ts` 新增 `GET /:id`）：`parseOrThrow(IdSchema, req.params.id)` 校验 UUID（非法 ID → 400）；路径越界防护复用 `LocalFileStorage.resolveSafeAbsolutePath`，不新增路径正则或重复校验；响应头按用户要求：`Content-Type` = DB 记录的 `attachment.mimeType`、`Content-Length` = 实际返回数据的字节长度、`X-Content-Type-Options: nosniff`；`res.send(Buffer)` 返回二进制。
+- **测试**：`attachment.service.test.ts` 新增 4 个 `read` 用例（总 13）：正常返回文件数据与 DB mime type；不存在附件抛 `NotFoundError`；记录存在但文件缺失抛 `NotFoundError` 并记 `warn`；非 ENOENT 存储错误透传并记 `error`（新增 `ThrowingReadStorage` 测试桩）。
+- **验证结果**：三个工作区 `type-check` 通过；`npm test` 共 95 个测试（8 个文件，attachment service 由 9 增至 13）全部通过；`npm run build` 通过。
+- **HTTP 实测**（临时数据目录 + 端口 3096 启动服务，`curl.exe` 验证 7 项）：创建日记→上传附件成功（filePath/mimeType 正确）；`GET /attachments/:id` → 200 且 `Content-Type: image/png`、`Content-Length: 13`（与实际字节一致）、`X-Content-Type-Options: nosniff`，body 13 字节与上传内容逐字节一致；非法 ID（非 UUID）→ 400；合法但不存在 UUID → 404；编码路径穿越（`..%2F..%2F..%2Fwindows%2Fwin.ini`）→ 400 拒绝；手动删除物理文件后（记录存在、文件缺失）→ 404。验证后停服务、清理临时数据，未污染真实数据。
+- **遗留问题**：无。附件访问仅返回附件记录对应的物理文件，无 `inline`/`attachment` 的 `Content-Disposition` 策略需求（按原方案未引入）；D7 回收站 API 为下一阶段。
+- **下一步**：D7 回收站 API（列表 / 恢复 / 彻底删除，含彻底删除时的附件清理端到端验证）。
 
 ### 2026-12-22 阶段 D · D5 完成（彻底删除日记的附件清理）
 
@@ -392,7 +404,7 @@ A 工程初始化
 #### D6 附件访问端点
 
 - **涉及范围：** 提供附件读取端点（如 `GET /api/v1/attachments/:id` 返回图片），供前端预览；做路径校验，禁止任意文件访问（`TECH_DESIGN §11.1`）。
-- **验收标准：** [ ] 前端可通过该端点加载图片；尝试访问非法路径被拒绝。
+- **验收标准：** [x] 前端可通过该端点加载图片；尝试访问非法路径被拒绝。
 
 #### D7 回收站 API
 

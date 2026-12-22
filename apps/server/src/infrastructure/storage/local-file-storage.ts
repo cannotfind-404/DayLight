@@ -82,10 +82,15 @@ export class LocalFileStorage implements FileStorage {
 
   async get(filePath: string): Promise<ReadFile | null> {
     const absolutePath = this.resolveSafeAbsolutePath(filePath);
-    if (!existsSync(absolutePath)) {
-      return null;
+    let data: Buffer;
+    try {
+      data = readFileSync(absolutePath);
+    } catch (err) {
+      if (isNotFoundError(err)) {
+        return null;
+      }
+      throw new StorageError(`failed to read attachment: ${(err as Error).message}`);
     }
-    const data = readFileSync(absolutePath);
     const ext = extname(filePath).toLowerCase();
     return {
       filePath,

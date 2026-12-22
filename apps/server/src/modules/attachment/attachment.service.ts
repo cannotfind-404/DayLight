@@ -1,5 +1,5 @@
 import type { Attachment as ContractAttachment } from '@daylight/contracts';
-import type { FileStorage } from '../../infrastructure/storage/file-storage.js';
+import type { FileStorage, ReadFile } from '../../infrastructure/storage/file-storage.js';
 import { NotFoundError } from '../../shared/errors.js';
 import { logger } from '../../shared/logger.js';
 import type { JournalRepository } from '../journal/journal.repository.js';
@@ -60,6 +60,38 @@ export class AttachmentService {
     }
 
     return toContract(created);
+  }
+
+  async read(id: string): Promise<{ data: Buffer; mimeType: string }> {
+    const attachment = await this.attachmentRepo.findById(id);
+    if (!attachment) {
+      throw new NotFoundError('attachment not found');
+    }
+
+    let stored: ReadFile | null;
+    try {
+      stored = await this.storage.get(attachment.filePath);
+    } catch (err) {
+      logger.error('attachment_file_read_failed', {
+        id,
+        filePath: attachment.filePath,
+        reason: (err as Error).message,
+      });
+      throw err;
+    }
+
+    if (!stored) {
+      logger.warn('attachment_file_missing_on_read', {
+        id,
+        filePath: attachment.filePath,
+      });
+      throw new NotFoundError('attachment file not found');
+    }
+
+    return {
+      data: stored.data,
+      mimeType: attachment.mimeType,
+    };
   }
 
   async delete(id: string): Promise<void> {
