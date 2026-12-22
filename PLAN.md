@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2、D3、D4 已完成，下一阶段 D5 待开始）
+> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2、D3、D4、D5 已完成，下一阶段 D6 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -10,6 +10,28 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-22 阶段 D · D5 完成（彻底删除日记的附件清理）
+
+- **内容**：在 `JournalService` 新增 `hardDelete(id)`，落实「只有已软删除的日记才能被彻底删除，且彻底删除时联动清理附件记录与物理文件」，未修改任何已验收的 Repository / FileStorage / 路由：
+  - **目标约束**：用 `findByIdIncludingDeleted` 取日记；查不到 → `NotFoundError`（404）；查到但 `deletedAt === null`（正常未删除日记）→ 同样 `NotFoundError`（404），即正常日记必须先软删除进回收站才能彻底删除，避免误删。
+  - **清理顺序**：先 `attachmentRepo.findByJournalId` 捕获所有附件的 `filePath`（删库前抓引用），再 `attachmentRepo.deleteByJournalId` 删附件记录、`repo.hardDelete` 删日记行，最后遍历 `fileRefs` 逐个 `storage.delete`。DB 删除（附件记录 / 日记行）失败正常抛出、不被吞掉。
+  - **批量清理失败策略**（不阻断）：`storage.delete` 返回 `false`（文件不存在）→ 记 `warn` 日志 `journal_hard_delete_attachment_file_missing`，视为清理完成；其他异常 → 记 `error` 日志 `journal_hard_delete_attachment_file_delete_failed`（含 `journalId` / `attachmentId` / `filePath` / `reason`，不含日记正文等隐私内容），不抛出。DB 删除成功后即使部分物理文件清理失败，service 仍返回成功（代表 DB 删除成功，文件残留靠日志排查）。
+  - **依赖注入扩展**：`JournalService` 构造函数新增注入 `JournalAttachmentRepository` + `FileStorage`；`app/index.ts` 装配顺序调整为先建 `attachmentRepo` / `attachmentStorage` 再注入 `JournalService`（属必要装配变更，D2 已验收的 journal 路由行为不变）。
+  - **不暴露 HTTP 端点**：按确认的方案 A，彻底删除端点留到 D7（回收站 API），D5 仅 service 层 + 单测；端到端 curl 验证留待 D7 一并完成。
+  - **软删除保留附件**：D2 已验收行为未改动，本阶段仅在单测中加断言锁定（`softDelete` 后附件记录与物理文件均仍在）。
+- **测试**：`journal.service.test.ts` 新增 7 个用例并适配新构造函数（引入临时目录 + `LocalFileStorage` + `DrizzleJournalAttachmentRepository`）：
+  1. 软删除后附件记录与物理文件仍保留；
+  2. 彻底删除后日记行、附件记录、全部物理文件均被清理（`countFiles === 0`）；
+  3. 彻底删除不存在的日记 → `NotFoundError`；
+  4. 彻底删除未软删除的正常日记 → `NotFoundError`，且日记与附件不受影响；
+  5. 物理文件已缺失时彻底删除成功并记 `warn`（spy `logger.warn`，断言字段含 `journalId`/`attachmentId`/`filePath`）；
+  6. `storage.delete` 抛错时彻底删除不抛出、记 `error`，且日志字段不含日记正文（防泄露）；
+  7. DB 删除（`hardDelete`）失败时原始错误正常传播，日记行仍在。
+  - 日志断言改为直接 spy `logger` 单例方法（比 spy `console` 稳健，避免 vitest 对 console 的拦截），并在断言完成后才 `mockRestore`（restore 会清空 `mock.calls`）。
+- **验证结果**：三个工作区 `type-check` 通过；`npm test` 共 91 个测试（8 个文件，journal service 由 9 增至 16）全部通过。
+- **遗留问题**：无。彻底删除的 HTTP 端点（回收站清除入口）在 D7 实现；届时再做端到端 curl 验证 D5 的清理行为。
+- **下一步**：D6 附件访问端点（`GET /api/v1/attachments/:id` 返回图片，含路径校验防任意文件访问）。
 
 ### 2026-12-22 阶段 D · D4 完成（Attachment API）
 
@@ -362,10 +384,10 @@ A 工程初始化
 
 - **涉及范围：** 软删除（移入回收站）时**保留**附件记录与物理文件；只有彻底删除（回收站清除）journal 时，才删除其关联 attachment 记录与物理文件；处理"DB 删除成功但文件删除失败"等不一致，记录日志，不静默遗留（`TECH_DESIGN §9.3`）。
 - **验收标准：**
-  - [ ] 软删除后附件物理文件与记录仍然保留，可在回收站预览。
-  - [ ] 彻底删除后，其附件物理文件与记录被清理。
-  - [ ] 不一致情况有日志记录，可排查。
-  - [ ] 单测覆盖该流程。
+  - [x] 软删除后附件物理文件与记录仍然保留，可在回收站预览。
+  - [x] 彻底删除后，其附件物理文件与记录被清理。
+  - [x] 不一致情况有日志记录，可排查。
+  - [x] 单测覆盖该流程。
 
 #### D6 附件访问端点
 

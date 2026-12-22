@@ -25,15 +25,15 @@ export function createApp(db: AppDatabase, attachmentsDir: string) {
   });
 
   const journalRepo = new DrizzleJournalRepository(db);
-  const journalService = new JournalService(journalRepo);
+  const attachmentRepo = new DrizzleJournalAttachmentRepository(db);
+  const attachmentStorage = new LocalFileStorage(attachmentsDir);
+  const journalService = new JournalService(journalRepo, attachmentRepo, attachmentStorage);
   app.use('/api/v1/journals', createJournalRouter(journalService));
 
   const dateMarkerRepo = new DrizzleDateMarkerRepository(db);
   const dateMarkerService = new DateMarkerService(dateMarkerRepo);
   app.use('/api/v1/date-markers', createDateMarkerRouter(dateMarkerService));
 
-  const attachmentRepo = new DrizzleJournalAttachmentRepository(db);
-  const attachmentStorage = new LocalFileStorage(attachmentsDir);
   const attachmentService = new AttachmentService(attachmentRepo, attachmentStorage, journalRepo);
   app.use('/api/v1/attachments', createAttachmentRouter(attachmentService));
 

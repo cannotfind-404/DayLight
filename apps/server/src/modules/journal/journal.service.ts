@@ -1,5 +1,8 @@
 import type { Journal as ContractJournal } from '@daylight/contracts';
+import type { FileStorage } from '../../infrastructure/storage/file-storage.js';
 import { JournalAlreadyExistsError, NotFoundError, UniqueConstraintError } from '../../shared/errors.js';
+import { logger } from '../../shared/logger.js';
+import type { JournalAttachmentRepository } from '../attachment/attachment.repository.js';
 import type { JournalRepository } from './journal.repository.js';
 import type { Journal as DomainJournal } from './types.js';
 
@@ -15,7 +18,11 @@ function toContract(j: DomainJournal): ContractJournal {
 }
 
 export class JournalService {
-  constructor(private readonly repo: JournalRepository) {}
+  constructor(
+    private readonly repo: JournalRepository,
+    private readonly attachmentRepo: JournalAttachmentRepository,
+    private readonly storage: FileStorage,
+  ) {}
 
   async getByDate(date: string): Promise<ContractJournal | null> {
     const journal = await this.repo.findByDate(date);
@@ -50,6 +57,39 @@ export class JournalService {
     const deleted = await this.repo.softDelete(id);
     if (!deleted) {
       throw new NotFoundError('journal not found');
+    }
+  }
+
+  async hardDelete(id: string): Promise<void> {
+    const journal = await this.repo.findByIdIncludingDeleted(id);
+    if (!journal || journal.deletedAt === null) {
+      throw new NotFoundError('journal not found');
+    }
+
+    const attachments = await this.attachmentRepo.findByJournalId(id);
+    const fileRefs = attachments.map((a) => ({ attachmentId: a.id, filePath: a.filePath }));
+
+    await this.attachmentRepo.deleteByJournalId(id);
+    await this.repo.hardDelete(id);
+
+    for (const { attachmentId, filePath } of fileRefs) {
+      try {
+        const deleted = await this.storage.delete(filePath);
+        if (!deleted) {
+          logger.warn('journal_hard_delete_attachment_file_missing', {
+            journalId: id,
+            attachmentId,
+            filePath,
+          });
+        }
+      } catch (err) {
+        logger.error('journal_hard_delete_attachment_file_delete_failed', {
+          journalId: id,
+          attachmentId,
+          filePath,
+          reason: (err as Error).message,
+        });
+      }
     }
   }
 }
