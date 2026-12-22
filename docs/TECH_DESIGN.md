@@ -1,0 +1,1274 @@
+# Daylight — 技术架构设计文档（TECH_DESIGN.md）
+
+> **项目名称：** Daylight  
+> **当前版本：** v0.1  
+> **架构定位：** Local-first Modular Monolith（本地优先的模块化单体架构）  
+> **核心技术方向：** Vue 3 + TypeScript + Node.js + SQLite + Drizzle ORM  
+> **当前实现范围：** Calendar + Journal  
+> **架构目标：** 为 Daylight 完整长期愿景提供稳定的底层技术基础，而不局限于当前 MVP。
+
+---
+
+# 1. 架构设计目标
+
+## 1.1 项目背景
+
+Daylight 不只是一个日历或日记应用，而是一个长期个人生活系统。
+
+完整愿景包括：
+
+1. Calendar：时间浏览与管理。
+2. Journal：日常记录、生活记忆。
+3. Vision Board：愿望与理想生活的视觉化。
+4. Goals：人生方向与长期目标。
+5. Projects：长期目标下的具体项目。
+6. Tasks：具体行动与任务管理。
+7. Planning：日程和计划安排。
+8. Time Tracking：实际时间记录与分析。
+9. Life Archive：个人经历、记忆、思想与人生档案。
+10. Insights & Reflection：长期分析与自我反思。
+11. AI Companion：理解用户、检索个人记忆、辅助思考与行动。
+12. Personalization：长期偏好、设置和个性化配置。
+
+v0.1 只实现 Calendar 和 Journal，但底层架构需要能够支持这些模块逐步加入。
+
+## 1.2 核心架构目标
+
+### A. 长期可扩展
+
+- 新增功能不应要求重写现有核心模块。
+- 模块之间保持清晰的数据和业务边界。
+- 新增 AI、搜索、时间管理等能力时，不应破坏已有日记和日历数据。
+- 支持未来增加更多个人数据类型。
+
+### B. Local-first
+
+- 用户数据默认存储在本地。
+- 核心生活记录不依赖云端服务器。
+- 应用关闭后数据仍然存在。
+- AI 访问数据必须经过明确的数据访问接口。
+- 未来可以扩展云同步，但不能让云端成为本地核心数据运行的必要条件。
+
+### C. AI-ready
+
+未来 AI 需要能够：
+
+- 读取用户授权的数据。
+- 根据问题检索相关个人记录。
+- 理解日记、目标、项目、时间记录之间的关联。
+- 生成分析和建议。
+- 在获得明确授权后创建或修改数据。
+- 记录 AI 使用了哪些数据和上下文。
+
+因此，AI 不应直接操作数据库，而应通过应用提供的业务接口访问数据。
+
+### D. 可维护和可测试
+
+- 使用明确的模块边界。
+- 业务逻辑不与 UI 绑定。
+- 数据访问不与业务规则绑定。
+- 外部服务通过适配器接入。
+- 重要业务逻辑可以独立测试。
+- 数据库结构变更必须使用迁移机制。
+
+### E. 控制架构复杂度
+
+不因为未来可能存在大量功能，就提前引入不必要的基础设施。
+
+当前采用模块化单体，而不是微服务。
+
+---
+
+# 2. 总体架构
+
+## 2.1 架构模式
+
+采用：
+
+**Local-first Modular Monolith + Layered Architecture**
+
+即本地优先的模块化单体架构，并在应用内部进行分层。
+
+核心特点：
+
+- 一个应用运行时。
+- 一个本地数据库。
+- 一个统一的 API 层。
+- 多个职责清晰的业务模块。
+- 统一的文件存储接口。
+- 统一的外部服务接入层。
+- AI 能力作为独立业务模块接入。
+
+不采用微服务拆分。
+
+## 2.2 总体架构图
+
+```mermaid
+flowchart TB
+    subgraph Client["Frontend — Vue 3 + TypeScript"]
+        UI["UI Components"]
+        Pages["Pages & Layout"]
+        Stores["State Management"]
+        ClientAPI["API Client"]
+        UI --> Pages
+        Pages --> Stores
+        Stores --> ClientAPI
+    end
+
+    subgraph Application["Application Layer — Node.js"]
+        API["API Routes / Controllers"]
+        Services["Application Services"]
+        Modules["Business Modules"]
+        API --> Services
+        Services --> Modules
+    end
+
+    subgraph Domain["Domain Layer"]
+        Calendar["Calendar"]
+        Journal["Journal"]
+        Vision["Vision Board"]
+        Goals["Goals & Projects"]
+        Tasks["Tasks & Planning"]
+        Time["Time Tracking"]
+        Archive["Life Archive"]
+        AI["AI Companion"]
+        Settings["Settings"]
+    end
+
+    subgraph Infrastructure["Infrastructure Layer"]
+        Repositories["Repository Implementations"]
+        DB["SQLite + Drizzle ORM"]
+        Files["Local File Storage"]
+        Search["Full-text Search"]
+        LLM["LLM Provider Adapter"]
+    end
+
+    Modules --> Domain
+    Domain --> Repositories
+    Repositories --> DB
+    Modules --> Files
+    Modules --> Search
+    AI --> LLM
+```
+
+图中所有业务模块代表完整项目的架构边界，不代表 v0.1 都需要实现。
+
+## 2.3 架构分层
+
+| 层级 | 职责 | 不应该承担的职责 |
+|---|---|---|
+| Presentation | 页面、组件、交互、视觉展示 | 数据库操作、核心业务规则 |
+| Application | API、用例编排、事务协调 | 具体 UI 实现 |
+| Domain | 核心业务模型和业务规则 | 直接依赖 Vue、SQLite 或第三方 API |
+| Infrastructure | 数据库、文件系统、外部 API、搜索实现 | 决定业务规则 |
+
+依赖方向：
+
+```text
+Presentation
+     ↓
+Application
+     ↓
+Domain
+
+Infrastructure → 实现 Domain/Application 定义的接口
+```
+
+核心原则：
+
+**Domain 不应该依赖具体技术实现。**
+
+例如，日记业务不应该知道自己使用的是 SQLite 还是未来的其他数据库。
+
+---
+
+# 3. 技术选型
+
+## 3.1 前端
+
+| 技术 | 选择 | 职责 |
+|---|---|---|
+| Framework | Vue 3 | UI 框架 |
+| Language | TypeScript | 类型系统 |
+| Build Tool | Vite | 开发和构建 |
+| State Management | Pinia | 前端状态管理 |
+| Routing | Vue Router | 页面路由 |
+| Styling | CSS / CSS Variables | 样式与设计 Token |
+| UI Components | 按需选择 | 基础交互组件 |
+
+要求：
+
+- 使用 TypeScript Strict Mode。
+- 业务逻辑尽量从 Vue 组件中分离。
+- Pinia 管理 UI 状态和必要的客户端状态，不作为数据库替代品。
+- 服务器数据以 API 返回结果为准。
+- 设计 Token 统一管理，不在组件中随意硬编码颜色和尺寸。
+
+日历的缩放比例、画布位置、选中日期属于 UI 状态，不应直接作为日记业务数据保存。
+
+## 3.2 后端
+
+| 技术 | 选择 | 职责 |
+|---|---|---|
+| Runtime | Node.js | 应用服务运行环境 |
+| Language | TypeScript | 统一语言 |
+| API Layer | 轻量 HTTP API | 前后端通信 |
+| ORM | Drizzle ORM | 数据库访问 |
+| Validation | Zod | API 输入验证 |
+| Logging | 结构化日志 | 运行问题排查 |
+
+后端采用模块化单体。
+
+不需要为了当前项目引入复杂的企业级后端框架。
+
+## 3.3 数据库
+
+**SQLite**
+
+选择原因：
+
+- 适合个人应用。
+- 本地运行简单。
+- 不需要独立数据库服务器。
+- 支持事务。
+- 支持索引和关系查询。
+- 支持全文搜索扩展。
+- 可以通过迁移逐步演进数据库结构。
+
+**Drizzle ORM**
+
+负责：
+
+- Schema 定义。
+- 类型安全的数据访问。
+- 查询构建。
+- 数据库迁移。
+
+数据库结构应通过迁移文件管理，不允许开发过程中直接修改正式数据库结构而不记录迁移。
+
+## 3.4 文件存储
+
+采用本地文件系统存储图片等附件。
+
+数据库只保存附件元数据和文件引用，不直接保存图片二进制内容。
+
+未来可以通过统一 Storage 接口扩展其他存储后端。
+
+## 3.5 AI 接入
+
+未来通过统一 LLM Provider Adapter 接入外部模型服务。
+
+AI 模块不应直接依赖某一个模型厂商的 API 格式。
+
+模型请求应由后端发起。
+
+API Key 不得暴露给浏览器前端。
+
+v0.1 不实现 AI 功能，但应避免架构上把 AI 限制为直接访问数据库或直接访问前端状态。
+
+## 3.6 暂不引入的基础设施
+
+- 微服务。
+- Kubernetes。
+- Redis。
+- 消息队列。
+- 独立搜索服务器。
+- 独立向量数据库。
+- 分布式缓存。
+- 多数据库集群。
+
+当实际需求出现时再评估是否需要。
+
+---
+
+# 4. 项目目录结构
+
+建议采用前后端分离目录，但仍然在同一个代码仓库内开发和维护。
+
+```text
+daylight/
+│
+├── apps/
+│   ├── web/                    # Vue 前端
+│   │   └── src/
+│   │       ├── app/            # 应用初始化、路由、全局配置
+│   │       ├── components/     # 通用 UI 组件
+│   │       ├── layouts/        # 页面布局
+│   │       ├── modules/        # 前端业务模块
+│   │       ├── stores/         # Pinia Stores
+│   │       ├── services/       # API Client
+│   │       ├── styles/         # 全局样式、设计 Token
+│   │       └── utils/          # 通用工具
+│   │
+│   └── server/                 # Node.js 后端
+│       └── src/
+│           ├── app/            # 服务启动、配置
+│           ├── api/            # API Routes / Controllers
+│           ├── modules/        # 业务模块
+│           ├── infrastructure/# 数据库、文件系统、外部服务
+│           ├── shared/         # 通用基础设施
+│           └── index.ts
+│
+├── packages/
+│   ├── contracts/              # 前后端共享 API 类型和 Schema
+│   └── shared/                 # 无运行时依赖的共享工具
+│
+├── data/                       # 本地运行数据，不进入 Git
+│   ├── database/
+│   ├── attachments/
+│   ├── exports/
+│   └── logs/
+│
+├── docs/
+│   ├── LIFE.md
+│   ├── PRD.md
+│   ├── UI_DESIGN.md
+│   ├── TECH_DESIGN.md
+│   └── DEVELOPMENT.md
+│
+├── AGENTS.md
+├── package.json
+└── README.md
+```
+
+说明：
+
+- `apps/web` 和 `apps/server` 是两个运行端。
+- `packages/contracts` 存放双方共享的接口定义。
+- `data/` 是运行时数据，不是源代码。
+- `docs/` 保存项目文档。
+- 实际开发时可以根据工程规模调整目录，但必须保留清晰的职责边界。
+
+不要在每个业务模块中重复实现数据库连接、日志、文件操作和配置读取。
+
+---
+
+# 5. 业务模块设计
+
+## 5.1 完整项目的模块边界
+
+| 模块 | 主要职责 | 当前版本 |
+|---|---|---|
+| Calendar | 日期浏览、日历状态、日期导航 | v0.1 |
+| Journal | 日记创建、编辑、删除和附件 | v0.1 |
+| Vision Board | 愿望和图片管理 | 暂缓 |
+| Goals | 人生方向和长期目标 | 暂缓 |
+| Projects | 项目管理 | 暂缓 |
+| Tasks | 任务和行动管理 | 暂缓 |
+| Planning | 计划和排程 | 暂缓 |
+| Time Tracking | 实际时间记录 | 暂缓 |
+| Life Archive | 个人历史资料和记忆 | 暂缓 |
+| Insights | 分析和反思 | 暂缓 |
+| AI Companion | AI 对话、检索和工具调用 | 暂缓 |
+| Settings | 应用配置和用户偏好 | 基础部分 |
+
+模块之间不应直接操作对方的数据库表。
+
+跨模块交互通过应用服务、明确的接口或领域事件完成。
+
+## 5.2 当前版本实现原则
+
+v0.1 只需要真正实现：
+
+- Calendar Module。
+- Journal Module。
+- Date Marker 相关能力。
+- Local Storage。
+- 基础 Settings。
+
+不需要创建所有未来模块的空文件夹、空服务、空数据库表。
+
+但是，新增功能时必须遵守模块边界，不能为了快速开发把所有业务逻辑堆进同一个文件。
+
+---
+
+# 6. 核心数据架构
+
+## 6.1 数据设计原则
+
+### A. 原始数据是事实来源
+
+用户创建的日记、图片、目标、任务和时间记录属于原始数据。
+
+它们应该被完整保存，不应该被 AI 自动生成的总结或记忆覆盖。
+
+### B. 原始数据与 AI 派生数据分离
+
+未来 AI 可能产生：
+
+- 用户偏好总结。
+- 长期记忆。
+- 兴趣变化分析。
+- 人生阶段总结。
+- 行为模式观察。
+- 对话摘要。
+
+这些内容属于派生数据，不应该直接覆盖用户原始记录。
+
+### C. 业务数据与 UI 状态分离
+
+例如：
+
+- 日记正文属于业务数据。
+- 日记存在标记由业务数据计算得出。
+- 当前选中日期属于 UI 状态。
+- 当前缩放比例属于 UI 状态。
+- 日历画布位置属于 UI 状态。
+
+不要把 UI 状态混进日记数据表。
+
+## 6.2 v0.1 数据实体
+
+### Journal
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | TEXT | 唯一 ID |
+| date | TEXT | 日记所属日期 |
+| content | TEXT | 日记正文 |
+| created_at | TEXT | 创建时间 |
+| updated_at | TEXT | 更新时间 |
+
+约束：
+
+- `date` 唯一。
+- 同一天最多一篇日记。
+- 使用稳定的 ID。
+- 创建时间和更新时间统一使用 UTC 时间戳。
+- `date` 使用本地日历日期格式 `YYYY-MM-DD`，不进行时区转换。
+
+### JournalAttachment
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | TEXT | 唯一 ID |
+| journal_id | TEXT | 所属日记 |
+| file_path | TEXT | 本地文件引用 |
+| mime_type | TEXT | 文件类型 |
+| file_size | INTEGER | 文件大小 |
+| created_at | TEXT | 创建时间 |
+
+约束：
+
+- 一个 Journal 可以有多个 Attachment。
+- 删除 Journal 时需要处理关联附件。
+- 图片文件与数据库元数据分离。
+- 文件路径不应依赖容易变化的临时目录。
+
+### DateMarker
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | TEXT | 唯一 ID |
+| date | TEXT | 日期 |
+| color | TEXT | 颜色值 |
+| created_at | TEXT | 创建时间 |
+| updated_at | TEXT | 更新时间 |
+
+约束：
+
+- 每个日期最多一个手动颜色标记。
+- 手动颜色标记不依赖日记存在。
+- 删除日记不应删除手动颜色标记。
+
+日记存在标记不需要单独存储，通过查询 Journal 得出。
+
+## 6.3 未来数据实体规划
+
+完整项目预计会逐步增加以下实体：
+
+| 实体 | 主要职责 |
+|---|---|
+| VisionItem | 愿望板项目 |
+| Goal | 长期目标 |
+| Project | 项目 |
+| Task | 具体任务 |
+| Plan | 计划安排 |
+| TimeEntry | 实际时间记录 |
+| Memory | AI 派生的长期记忆 |
+| Conversation | AI 对话 |
+| Message | 对话消息 |
+| UserProfile | 用户偏好与稳定信息 |
+| AITrace | AI 请求和上下文使用记录 |
+
+这些是架构层面的未来数据概念，不代表 v0.1 需要创建对应数据库表。
+
+具体字段、关系、约束和数据迁移应在对应功能进入开发阶段时设计。
+
+## 6.4 未来关系设计
+
+完整项目可能形成以下关系：
+
+```mermaid
+erDiagram
+    JOURNAL ||--o{ JOURNAL_ATTACHMENT : contains
+    GOAL ||--o{ PROJECT : contains
+    PROJECT ||--o{ TASK : contains
+    TASK ||--o{ TIME_ENTRY : records
+    PROJECT ||--o{ TIME_ENTRY : tracks
+    VISION_ITEM }o--o{ GOAL : inspires
+    CONVERSATION ||--o{ MESSAGE : contains
+    USER_PROFILE ||--o{ MEMORY : has
+```
+
+注意：
+
+- 图示表达的是未来可能的数据关系。
+- 不是当前数据库 Schema。
+- 不应因为图中存在实体，就提前创建表。
+- 不同模块之间的关联需要在实际需求明确后确定。
+
+---
+
+# 7. 数据访问与 Repository 设计
+
+## 7.1 Repository 模式
+
+业务模块不直接调用 ORM。
+
+推荐数据访问结构：
+
+```text
+Journal API
+    ↓
+Journal Application Service
+    ↓
+Journal Repository Interface
+    ↓
+Drizzle Repository Implementation
+    ↓
+SQLite
+```
+
+例如：
+
+```typescript
+interface JournalRepository {
+  findByDate(date: string): Promise<Journal | null>;
+
+  findById(id: string): Promise<Journal | null>;
+
+  create(data: CreateJournalInput): Promise<Journal>;
+
+  update(
+    id: string,
+    data: UpdateJournalInput
+  ): Promise<Journal>;
+
+  delete(id: string): Promise<void>;
+}
+```
+
+以上为接口示意，实际实现需要结合完整的数据模型。
+
+## 7.2 为什么需要 Repository
+
+- 隔离数据库实现。
+- 避免 ORM 查询散布在业务代码中。
+- 便于独立测试。
+- 未来更换存储实现时，减少业务层修改。
+- 统一数据访问规则。
+
+不需要为了模式而增加过多抽象。
+
+只有真正存在独立职责的模块才需要相应接口。
+
+---
+
+# 8. API 设计
+
+## 8.1 API 原则
+
+- 前端不直接访问数据库。
+- 前端通过统一 API Client 与后端通信。
+- API 输入必须验证。
+- API 返回结构保持一致。
+- 错误信息使用统一格式。
+- 不向前端暴露数据库内部结构。
+- API 不应直接把 Drizzle 查询结果作为公共接口返回。
+
+## 8.2 API 路径规范
+
+统一使用：
+
+```text
+/api/v1/
+```
+
+v0.1 示例：
+
+| Method | Endpoint | 作用 |
+|---|---|---|
+| GET | `/api/v1/journals/:date` | 获取指定日期日记 |
+| POST | `/api/v1/journals` | 创建日记 |
+| PATCH | `/api/v1/journals/:id` | 修改日记 |
+| DELETE | `/api/v1/journals/:id` | 删除日记 |
+| GET | `/api/v1/date-markers` | 获取日期标记 |
+| PUT | `/api/v1/date-markers/:date` | 创建或更新颜色标记 |
+| DELETE | `/api/v1/date-markers/:date` | 删除颜色标记 |
+| POST | `/api/v1/attachments` | 上传图片 |
+| DELETE | `/api/v1/attachments/:id` | 删除图片 |
+
+具体 API 应根据实际交互确定，不要求机械遵守示例中的所有路径。
+
+## 8.3 API 返回格式
+
+成功：
+
+```json
+{
+  "success": true,
+  "data": {}
+}
+```
+
+失败：
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Invalid request"
+  }
+}
+```
+
+错误码应保持稳定，不要让前端依赖错误描述文本判断业务状态。
+
+## 8.4 API 类型共享
+
+使用 `packages/contracts` 管理：
+
+- 请求参数类型。
+- 响应数据类型。
+- Zod Schema。
+- 错误码定义。
+
+避免前后端分别维护两套容易不一致的类型。
+
+---
+
+# 9. 文件存储架构
+
+## 9.1 设计原则
+
+图片和其他附件属于独立文件资源。
+
+不要：
+
+- 将图片 Base64 长期存储在日记正文中。
+- 仅保存浏览器临时 Blob URL。
+- 依赖用户原始相册文件永久存在。
+- 将图片二进制内容直接塞进 SQLite 日记表。
+
+## 9.2 Storage 接口
+
+建议提供统一文件存储接口：
+
+```typescript
+interface FileStorage {
+  save(
+    file: FileInput
+  ): Promise<StoredFile>;
+
+  get(
+    fileId: string
+  ): Promise<StoredFile | null>;
+
+  delete(
+    fileId: string
+  ): Promise<void>;
+
+  exists(
+    fileId: string
+  ): Promise<boolean>;
+}
+```
+
+当前实现：
+
+```text
+LocalFileStorage
+    ↓
+Local File System
+```
+
+未来可扩展：
+
+```text
+FileStorage
+    ├── LocalFileStorage
+    └── CloudObjectStorage
+```
+
+业务模块不直接依赖某一种文件存储实现。
+
+## 9.3 文件生命周期
+
+上传：
+
+1. 接收文件。
+2. 校验文件类型和大小。
+3. 生成内部唯一 ID。
+4. 保存到应用管理的附件目录。
+5. 创建数据库元数据。
+6. 返回附件信息。
+
+删除：
+
+1. 检查附件是否存在。
+2. 删除数据库关联。
+3. 删除实际文件。
+4. 记录必要的错误信息。
+
+数据库与文件系统不是同一个事务系统，因此必须考虑文件保存成功但数据库写入失败、或数据库删除成功但文件删除失败的情况。
+
+实现时需要有明确的补偿和清理机制，不能静默遗留不一致数据。
+
+---
+
+# 10. AI 架构预留
+
+## 10.1 AI 模块定位
+
+AI Companion 是未来独立业务模块。
+
+它不应该成为日记、日历或目标模块的核心依赖。
+
+未来 AI 可以访问不同模块的数据，但必须通过统一的数据访问与权限机制。
+
+## 10.2 AI 数据访问结构
+
+```mermaid
+flowchart TB
+    User["User"]
+    Chat["AI Conversation"]
+    Context["Context Builder"]
+    Retrieval["Personal Data Retrieval"]
+    Permission["Permission & Access Control"]
+    Tools["Application Tools"]
+    Data["Business Modules"]
+    LLM["LLM Provider"]
+
+    User --> Chat
+    Chat --> Context
+    Context --> Retrieval
+    Retrieval --> Permission
+    Permission --> Data
+    Context --> LLM
+    LLM --> Tools
+    Tools --> Permission
+    Permission --> Data
+```
+
+AI 不应直接访问 SQLite 文件。
+
+AI 对数据的访问分为两类：
+
+**读取：**
+
+- 查询日记。
+- 查询用户偏好。
+- 检索历史记录。
+- 查询目标和项目。
+- 查询时间记录。
+
+**写入：**
+
+- 创建日记。
+- 修改日记。
+- 创建任务。
+- 更新目标。
+- 记录用户确认的长期记忆。
+
+写入行为需要通过受控工具调用完成，并根据操作风险设置确认机制。
+
+## 10.3 AI Provider Adapter
+
+统一接口示意：
+
+```typescript
+interface LLMProvider {
+  generate(
+    request: LLMRequest
+  ): Promise<LLMResponse>;
+
+  stream(
+    request: LLMRequest
+  ): AsyncIterable<LLMStreamEvent>;
+}
+```
+
+未来可以接入多个模型供应商。
+
+业务层不应直接依赖某个供应商专有的消息格式。
+
+## 10.4 原始数据与 AI Memory
+
+未来至少需要区分：
+
+**Original Data**
+
+用户实际写入的日记、任务、时间记录、目标和其他资料。
+
+**Derived AI Memory**
+
+AI 根据原始资料总结得到的偏好、长期记忆和观察。
+
+AI Memory 必须：
+
+- 有来源依据。
+- 能够追溯来源记录。
+- 能够更新和失效。
+- 不覆盖原始数据。
+- 区分用户明确陈述与 AI 推断。
+
+## 10.5 搜索与检索
+
+第一阶段：
+
+- SQLite 普通查询。
+- SQL 索引。
+- SQLite FTS 全文检索。
+
+后续阶段：
+
+- 根据实际检索需求增加向量检索。
+- 评估 Embedding 和向量存储。
+- 与传统全文检索组合。
+
+不需要在 v0.1 提前部署向量数据库。
+
+## 10.6 Request Inspector / Memory Trace
+
+未来 AI 功能应当提供可观察性。
+
+建议记录：
+
+- 请求时间。
+- 使用的模型。
+- 实际发送的消息。
+- 使用了哪些历史记录。
+- 使用了哪些 Memory。
+- 检索结果来源。
+- 工具调用及执行结果。
+- Token 使用量。
+- 请求错误。
+
+用户应能够理解 AI 为什么得出某个结论，以及它实际使用了哪些个人数据。
+
+敏感内容和 API Key 不应以明文写入普通运行日志。
+
+---
+
+# 11. 安全与隐私架构
+
+## 11.1 本地数据安全
+
+- 数据默认存储在本地。
+- 数据目录不应公开暴露。
+- 不允许浏览器通过任意路径访问本地文件。
+- 文件访问必须经过后端接口。
+- API 输入必须验证。
+- 对文件上传进行类型、大小和路径校验。
+- 数据库查询使用参数化方式。
+- 不允许拼接不可信输入构造 SQL。
+
+## 11.2 AI 外部请求
+
+未来使用云端 LLM 时，需要明确：
+
+- 哪些数据会被发送。
+- 发送了哪些日记和记忆。
+- 使用了哪个模型服务。
+- API Key 如何保存。
+- 用户是否允许本次数据访问。
+
+本地优先不等于所有数据永远不会离开设备。
+
+如果使用外部模型，必须把数据传输边界设计清楚。
+
+## 11.3 API Key
+
+- 不允许将模型 API Key 放入前端代码。
+- 不允许将密钥提交到 Git。
+- 使用后端环境配置或安全的本地密钥存储方案。
+- 日志中必须屏蔽密钥。
+
+## 11.4 未来同步
+
+未来如果加入云同步：
+
+- 本地数据库仍然作为独立数据存储运行。
+- 同步机制不能直接依赖前端页面状态。
+- 需要设计数据版本、冲突处理和删除传播。
+- 需要明确设备身份和用户身份。
+- 需要评估加密和恢复机制。
+
+v0.1 不实现同步协议，也不提前引入同步服务器。
+
+---
+
+# 12. 数据库迁移与版本管理
+
+## 12.1 Migration
+
+所有数据库结构变化都通过迁移文件完成。
+
+例如：
+
+```text
+server/
+└── src/
+    └── infrastructure/
+        └── database/
+            ├── schema/
+            ├── migrations/
+            ├── client.ts
+            └── index.ts
+```
+
+要求：
+
+- 每次结构变化都生成迁移。
+- 迁移文件进入 Git。
+- 开发环境和正式运行环境使用相同迁移逻辑。
+- 不允许通过删除数据库来掩盖迁移问题。
+- 重要迁移需要测试旧数据是否可以正常保留。
+
+## 12.2 数据版本
+
+数据库应当有明确的 Schema Version。
+
+未来增加新字段或数据实体时，应考虑：
+
+- 旧版本数据如何迁移。
+- 迁移失败如何处理。
+- 新旧版本是否兼容。
+- 用户已有数据是否会丢失。
+
+---
+
+# 13. 错误处理与可观察性
+
+## 13.1 错误处理
+
+错误至少区分：
+
+- Validation Error：输入验证失败。
+- Business Error：业务规则不满足。
+- Not Found：资源不存在。
+- Storage Error：文件存储失败。
+- Database Error：数据库操作失败。
+- External Service Error：外部服务失败。
+- Internal Error：未预期的系统错误。
+
+前端需要显示用户能够理解的错误提示。
+
+后端保留足够的错误上下文供开发排查。
+
+## 13.2 日志
+
+使用统一结构化日志。
+
+建议记录：
+
+- 请求 ID。
+- 请求时间。
+- API 路径。
+- 操作结果。
+- 错误类型。
+- 必要的性能信息。
+
+不要默认把完整日记正文、图片内容和 API Key 写入日志。
+
+## 13.3 运行状态
+
+未来可增加简单的系统诊断页面：
+
+- 数据库连接状态。
+- 数据目录状态。
+- 文件存储状态。
+- 数据库版本。
+- AI Provider 连接状态。
+
+v0.1 不需要开发完整的管理后台。
+
+---
+
+# 14. 测试架构
+
+## 14.1 测试分层
+
+| 测试类型 | 目标 |
+|---|---|
+| Unit Test | 测试业务规则和工具函数 |
+| Integration Test | 测试数据库、Repository 和 API |
+| E2E Test | 测试用户完整操作流程 |
+
+## 14.2 重点测试场景
+
+Calendar：
+
+- 日期切换。
+- 年份切换。
+- 今天和选中日期状态。
+- 日历缩放和平移。
+- 日期标记组合。
+
+Journal：
+
+- 创建、编辑和删除。
+- 同一天只能存在一篇日记。
+- 图片添加和删除。
+- 日记与附件关联。
+- 删除日记后的附件清理。
+
+Data：
+
+- 应用重启后数据仍然存在。
+- 数据库迁移。
+- 文件系统异常处理。
+- 数据库和文件状态不一致时的恢复机制。
+
+## 14.3 测试原则
+
+重要业务规则必须在业务层或服务层测试，而不是只依靠 UI 测试。
+
+数据库测试应使用独立测试数据库，不能直接修改用户正式数据。
+
+---
+
+# 15. 运行与部署架构
+
+## 15.1 当前运行模式
+
+v0.1 采用本地运行模式：
+
+```text
+User
+  ↓
+Browser
+  ↓
+Vue Frontend
+  ↓
+Local Node.js API
+  ↓
+SQLite + Local File Storage
+```
+
+本地运行时：
+
+- 前端由本地开发服务器或构建产物提供。
+- 后端提供 API。
+- SQLite 数据库位于应用数据目录。
+- 图片附件位于本地附件目录。
+- 不需要云端服务器。
+
+## 15.2 未来运行模式
+
+架构应允许未来根据实际需求演进：
+
+```text
+                 User
+                   ↓
+             Vue Frontend
+                   ↓
+             Application API
+                   ↓
+          Modular Monolith Server
+                   ↓
+       ┌───────────┼───────────┐
+       ↓           ↓           ↓
+   Database    File Storage   AI Provider
+       ↓           ↓
+   Local /     Local /
+   Remote      Cloud
+```
+
+未来可以考虑：
+
+- 本地桌面应用。
+- 本地长期运行服务。
+- 云端部署。
+- 多设备访问。
+- 数据同步。
+
+但当前尚未确定最终桌面封装方式、云端部署方式和同步方案。
+
+**架构设计需要允许这些方向，但不能把它们当成 v0.1 的既定需求。**
+
+---
+
+# 16. 关键架构决策（ADR）
+
+以下决策作为项目当前架构基准。
+
+| 决策 | 采用方案 | 原因 |
+|---|---|---|
+| 架构模式 | 模块化单体 | 降低复杂度，保留模块边界 |
+| 前端 | Vue 3 + TypeScript | 统一技术栈 |
+| 后端 | Node.js + TypeScript | 统一语言和类型 |
+| API | 轻量 HTTP API | 前后端解耦 |
+| 数据库 | SQLite | 本地优先 |
+| ORM | Drizzle | 类型安全、迁移管理 |
+| 文件存储 | 本地文件系统 | 附件独立存储 |
+| 数据访问 | Repository | 隔离持久化实现 |
+| AI | Provider Adapter | 避免绑定单一模型供应商 |
+| 搜索 | SQL + SQLite FTS | 先满足基础检索 |
+| 向量检索 | 暂缓 | 实际需求出现后再引入 |
+| 同步 | 暂缓 | 不增加当前系统复杂度 |
+
+## 16.1 明确不采用
+
+- 微服务架构。
+- Kubernetes。
+- Redis。
+- 消息队列。
+- 独立向量数据库。
+- 为未来功能提前创建大量空模块。
+- 前端直接访问数据库。
+- AI 直接读写数据库。
+- 将所有业务逻辑写在一个 Service 或一个 Store 中。
+
+## 16.2 尚未最终确定的事项
+
+以下内容需要在工程初始化或具体功能开发前确认：
+
+1. 本地应用最终以普通浏览器 Web App 运行，还是进一步封装为桌面应用。
+2. Node.js 服务的正式启动、后台运行和关闭机制。
+3. 生产环境前端静态资源与后端 API 的部署方式。
+4. 本地数据库和附件目录的最终位置及访问权限。
+5. UI 组件库的具体选择。
+6. 测试框架和代码质量工具的最终组合。
+7. AI 模型供应商和密钥管理方案。
+8. 未来云同步的具体协议。
+
+这些选择应在相关实现真正需要时确定，不要把未确定事项伪装成已经确认的技术决策。
+
+---
+
+# 17. AI 开发助手必须遵守的架构约束
+
+AI 开发助手在开发过程中必须遵守：
+
+### 17.1 分层约束
+
+- UI 组件不能直接访问数据库。
+- Domain 层不能依赖 Vue。
+- 业务逻辑不能散落在 Controller 中。
+- ORM 查询不能随意写入 UI 或业务组件。
+- 外部 API 通过适配器接入。
+
+### 17.2 模块约束
+
+- 模块有明确的职责边界。
+- 不允许跨模块随意修改其他模块的数据。
+- 跨模块操作需要通过明确的服务或接口。
+- 不要建立不必要的循环依赖。
+
+### 17.3 数据约束
+
+- 数据结构变化必须有迁移。
+- 业务数据与 UI 状态分离。
+- 原始数据与 AI 派生数据分离。
+- 文件和数据库元数据分开管理。
+- 删除操作必须考虑关联数据。
+
+### 17.4 扩展约束
+
+- 新增功能优先复用已有基础设施。
+- 不为了未来需求提前实现功能。
+- 不为了抽象而抽象。
+- 不允许未经讨论就替换核心技术栈。
+- 如果架构调整会影响多个模块，应先说明影响范围并取得用户确认。
+
+### 17.5 文档约束
+
+每次重要架构变更后：
+
+- 更新本文件。
+- 检查 PRD 是否需要同步。
+- 检查 UI_DESIGN.md 是否需要同步。
+- 必要时记录 Architecture Decision Record（ADR）。
+- 明确区分已确定决策、建议和待确认事项。
+
+---
+
+# 18. v0.1 实际实施范围
+
+虽然底层架构考虑完整项目，但当前只实施必要部分。
+
+| 架构能力 | v0.1 是否实现 |
+|---|---|
+| Vue + TypeScript 前端 | 是 |
+| Node.js API 服务 | 是 |
+| SQLite 数据库 | 是 |
+| Drizzle ORM | 是 |
+| 数据库迁移 | 是 |
+| Repository 基础结构 | 是 |
+| Calendar 模块 | 是 |
+| Journal 模块 | 是 |
+| DateMarker | 是 |
+| 本地图片存储 | 是 |
+| 统一 API Client | 是 |
+| 输入验证 | 是 |
+| 基础日志与错误处理 | 是 |
+| 基础自动化测试 | 是 |
+| AI Provider Adapter | 暂不实现 |
+| AI Memory | 暂不实现 |
+| SQLite FTS | 暂不实现 |
+| Vision Board | 暂不实现 |
+| Goals / Projects / Tasks | 暂不实现 |
+| Time Tracking | 暂不实现 |
+| 云同步 | 暂不实现 |
+| 向量检索 | 暂不实现 |
+| 自动备份与恢复 | 暂不实现 |
+
+需要注意：v0.1 不实现某个功能，不等于不考虑它未来应当属于哪个模块。
+
+但不能仅仅为了预留接口，就创建没有实际用途的复杂代码。
+
+---
+
+# 19. 架构验收标准
+
+v0.1 的架构验收不只是检查功能能否运行，还需要确认：
+
+- [ ] 前后端职责分离。
+- [ ] 前后端使用 TypeScript。
+- [ ] 前端通过 API 访问后端。
+- [ ] 后端使用 SQLite 持久化。
+- [ ] Drizzle ORM 管理数据库结构。
+- [ ] 数据库迁移可以正常执行。
+- [ ] Calendar 与 Journal 业务逻辑保持独立。
+- [ ] 业务逻辑与 UI 组件分离。
+- [ ] Repository 不与业务规则混合。
+- [ ] 图片与数据库元数据独立保存。
+- [ ] 删除日记时正确处理附件。
+- [ ] 应用重启后数据仍然存在。
+- [ ] 错误处理和日志机制可用。
+- [ ] 重要业务规则有自动化测试。
+- [ ] 没有提前引入不必要的分布式基础设施。
+- [ ] 后续新增模块不需要重写整个应用基础架构。
+
+---
+
+# 20. 最终架构原则
+
+Daylight 的技术架构应当服务于一个长期存在的个人生活系统，而不是某一个短期迭代。
+
+因此：
+
+1. **功能可以逐步增加，核心架构不应反复推倒重来。**
+2. **数据应该长期保存，并且能够追溯、迁移和扩展。**
+3. **原始生活记录必须独立于 AI 派生信息。**
+4. **AI 应当通过受控的业务接口理解和操作 Daylight，而不是绕过应用直接操作数据库。**
+5. **本地优先是基础设计原则，而不是临时 MVP 限制。**
+6. **模块化单体优先于过早的微服务化。**
+7. **架构预留不等于提前实现。**
+
+Daylight 的最终目标是成为一个能够持续记录、理解和陪伴用户人生的系统。
+
+底层架构必须能够承载这个长期目标，同时保持每一个当前版本都足够简单、稳定和可维护。
