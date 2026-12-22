@@ -1,9 +1,26 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 待执行
+> **状态：** 进行中（阶段 A 已完成，下一阶段 B 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
+
+---
+
+## 进度日志
+
+> 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果、遗留问题。最新记录在最上方。
+
+### 2026-12-22 阶段 A 完成（工程初始化）
+
+- **A1 根目录与 npm workspaces**：根 `package.json`（workspaces + `dev`/`build`/`type-check`/`test`）、`.gitignore`、`.editorconfig` 已创建；新增 `.npmrc`（淘宝镜像，解决国内 install 慢的问题）；`npm install` 成功；`node_modules` / `data/` / `dist/` / `.env` 已被 Git 忽略。
+- **A2 `packages/contracts` 骨架**：`@daylight/contracts` 包创建，strict tsconfig，占位导出 `ApiResult<T>` 与 `CONTRACTS_VERSION`；workspace 软链就绪，`type-check` 通过，`build` 产出 `dist`。
+- **A3 `apps/server` 骨架**：Express + tsx，监听 3001（`PORT` 环境变量可配）；`GET /api/v1/health` 返回统一成功格式；404 兜底返回统一失败格式；成功引用 `@daylight/contracts`。
+- **A4 `apps/web` 骨架**：Vite 6 + Vue 3 + TS，监听 5173；`/api` 代理到 `http://localhost:3001`；占位页调用 `/api/v1/health` 验证互通；通过 Vite alias + tsconfig `paths` 直读 contracts 源码（HMR 友好）。
+- **A5 前后端联调**：根 `npm run dev`（concurrently）一条命令同时启动前后端；实测 `5173/api/v1/health` 经代理成功返回后端健康数据。
+- **验证结果**：`@daylight/contracts`、`@daylight/server`、`@daylight/web` 三处 `type-check` 均 exit 0；前后端 HTTP 互通验证通过。
+- **遗留问题**：无。
+- **下一步**：进入阶段 B（后端基础设施），需安装 `better-sqlite3` / `drizzle-orm` / `drizzle-kit`；`better-sqlite3` 为 Windows 原生模块，安装时存在编译工具链依赖风险，需先验证。
 
 ---
 
@@ -82,7 +99,7 @@ A 工程初始化
 
 ## 4. 任务清单
 
-### 阶段 A：工程初始化
+### 阶段 A：工程初始化 ✅ 已完成
 
 **目标：** 建立可运行的 monorepo 骨架，前后端能各自启动并通过健康检查互通。
 
@@ -90,32 +107,32 @@ A 工程初始化
 
 - **涉及范围：** 根 `package.json`（workspaces 指向 `apps/*`、`packages/*`；scripts: `dev`/`build`/`type-check`/`test`）、`.gitignore`（`node_modules`、`data/`、`dist`、`.env`、`*.log`）、`.editorconfig`。
 - **验收标准：**
-  - [ ] `npm install` 成功，workspaces 正确识别 `apps/web`、`apps/server`、`packages/contracts`。
-  - [ ] `node_modules`、`data/` 不被 Git 跟踪。
+  - [x] `npm install` 成功，workspaces 正确识别 `apps/web`、`apps/server`、`packages/contracts`。
+  - [x] `node_modules`、`data/` 不被 Git 跟踪。
 
 #### A2 `packages/contracts` 骨架
 
 - **涉及范围：** 初始化 `tsconfig.json`（strict），建立共享类型导出入口（先放占位，具体类型在 D1 填充）。
-- **验收标准：** [ ] `apps/web` 和 `apps/server` 均可通过 workspace 引用 `@daylight/contracts`。
+- **验收标准：** [x] `apps/web` 和 `apps/server` 均可通过 workspace 引用 `@daylight/contracts`。
 
 #### A3 `apps/server` 骨架
 
 - **涉及范围：** `tsconfig.json`（strict）、入口 `src/index.ts`、基础 HTTP 服务（采用 A2.1 确认的框架）、健康检查 `GET /api/v1/health`。
 - **验收标准：**
-  - [ ] 服务能启动，监听端口可配置（默认 3001）。
-  - [ ] `GET /api/v1/health` 返回统一成功格式 `{ success: true, data: { status: "ok" } }`。
+  - [x] 服务能启动，监听端口可配置（默认 3001）。
+  - [x] `GET /api/v1/health` 返回统一成功格式 `{ success: true, data: { status: "ok" } }`。
 
 #### A4 `apps/web` 骨架
 
 - **涉及范围：** Vite + Vue 3 + TS 初始化、`tsconfig.json`（strict）、`src/main.ts`、`App.vue`。
-- **验收标准：** [ ] `npm run dev`（前端）能在浏览器访问默认页面。
+- **验收标准：** [x] `npm run dev`（前端）能在浏览器访问默认页面。
 
 #### A5 前后端联调启动
 
 - **涉及范围：** 根 `package.json` 用 `concurrently` 同时启动前后端；Vite 配置 `/api` 代理到后端端口。
 - **验收标准：**
-  - [ ] 根目录执行 `npm run dev` 一条命令同时启动前后端。
-  - [ ] 前端通过 `/api/v1/health` 能拿到后端成功响应（验证代理与跨域无问题）。
+  - [x] 根目录执行 `npm run dev` 一条命令同时启动前后端。
+  - [x] 前端通过 `/api/v1/health` 能拿到后端成功响应（验证代理与跨域无问题）。
 
 ---
 
@@ -444,4 +461,4 @@ A 工程初始化
 - 数据库结构变更必须生成 migration，不得直接改库。
 - 引入新依赖或跨模块大范围修改前，先按 `AGENTS.md` 编码规范第 10 条说明原因、影响、风险与验证方案，等待确认。
 - 发现 PRD / UI_DESIGN / TECH_DESIGN 冲突时，先指出再决定，不自行忽略。
-- 每个任务完成后，在本文件对应 checklist 勾选，并简要记录结果。
+- 每个任务完成后，在本文件对应 checklist 勾选，并在「进度日志」追加一条记录（完成内容 / 验证结果 / 遗留问题），两者缺一不可。
