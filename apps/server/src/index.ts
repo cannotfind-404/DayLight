@@ -13,8 +13,9 @@ const { sqlite, db } = createDb(paths.databaseFile);
 runMigrations(db);
 
 const app = createApp();
-app.listen(config.port, () => {
+app.listen(config.port, config.host, () => {
   logger.info('server_started', {
+    host: config.host,
     port: config.port,
     dataDir: paths.dataDir,
     contracts: CONTRACTS_VERSION,

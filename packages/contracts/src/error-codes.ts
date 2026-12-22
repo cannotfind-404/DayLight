@@ -5,6 +5,7 @@ export const ErrorCode = {
   STORAGE_ERROR: 'STORAGE_ERROR',
   DATABASE_ERROR: 'DATABASE_ERROR',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
+  JOURNAL_RESTORE_CONFLICT: 'JOURNAL_RESTORE_CONFLICT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
