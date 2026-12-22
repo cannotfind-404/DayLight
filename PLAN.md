@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A、B 已完成，下一阶段 C 待开始）
+> **状态：** 进行中（阶段 A、B、C 已完成，下一阶段 D 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -10,6 +10,17 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果、遗留问题。最新记录在最上方。
+
+### 2026-12-22 阶段 C 完成（数据层：Schema / Migration / Repository / LocalFileStorage）
+
+- **C1 Schema**：`apps/server/src/infrastructure/database/schema/index.ts` 定义 `journal` / `journal_attachment` / `date_marker` 三张表；`journal` 含 `deleted_at` 且 `date` 为部分唯一索引 `WHERE deleted_at IS NULL`；`date_marker` 与 `journal_attachment` 不含 `deleted_at`；`journal_attachment.file_path` 为相对路径。
+- **C2 Migration**：`drizzle-kit generate` 生成首个迁移 `apps/server/migrations/0000_tranquil_clint_barton.sql`，全新环境启动后三张表与索引正确创建。
+- **C3 Repository**：三个 Repository 接口 + Drizzle 实现（普通查询默认过滤 `deleted_at IS NULL`；`softDelete` / `restore` / `hardDelete` / `findDeleted`；恢复冲突捕获 SQLite 唯一约束并上抛 `UniqueConstraintError`，供 service 映射 `JOURNAL_RESTORE_CONFLICT`）。vitest 单测覆盖 CRUD、软删除/恢复/彻底删除/回收站、日期冲突、范围查询。
+  - **测试稳定性修复**：vitest 下反复创建多个 drizzle 实例会触发 relational query（`db.query.*`）跨实例 prepared-statement 缓存污染（写入后读不到，但原始 sqlite 句柄可读到）；改为每个测试文件单个 drizzle 实例 + 测试间 `DELETE` 清空表（`src/test/test-db.ts` 的 `TestDatabase`），并修复 `update` 测试因同毫秒导致的 `updatedAt` 断言抖动。连续 5 轮 18 个 Repository 测试全部通过。
+- **C4 LocalFileStorage**：新增 `src/infrastructure/storage/file-storage.ts`（`FileStorage` 接口 + `MAX_FILE_SIZE` / 允许的图片 MIME）与 `local-file-storage.ts`；`save` 生成相对路径 `YYYY/MM/{uuid}.{ext}`（不含 `attachments/` 前缀与绝对路径），物理写入 `attachmentsDir`；非图片与超 10MB 拒绝为 `ValidationError`；`get` / `delete` / `exists` 解析路径时校验不越出附件目录（防路径穿越）。9 个单测覆盖持久化、重启可读（新实例）、类型/大小拒绝、删除语义、穿越防护。
+- **验证结果**：`@daylight/server` `type-check` 与 `build` 通过；vitest 全套 27 个测试连续 3 轮全部通过。
+- **遗留问题**：无。Storage 暂未接入 Express（属阶段 D4），未实现云端存储扩展（v0.1 外）。
+- **下一步**：进入阶段 D——D1 contracts Zod schemas → D2 Journal API（service 层业务规则 + 软删除语义）→ D3 DateMarker API → D4 Attachment API → D5 彻底删除附件清理 → D6 附件访问端点 → D7 回收站 API。
 
 ### 2026-12-22 架构决策同步（回收站 / 软删除 / 附件路径 / 多端边界）
 
@@ -219,34 +230,34 @@ A 工程初始化
   - `journal_attachment`：id / journal_id / file_path（**相对路径** `YYYY/MM/{uuid}.{ext}`，禁止绝对路径）/ mime_type / file_size / created_at。
   - `date_marker`：id / date(唯一) / color / created_at / updated_at（不增加 deleted_at）。
 - **验收标准：**
-  - [ ] 字段、类型与文档一致；`journal.deleted_at` 字段存在。
-  - [ ] `journal.date` 为部分唯一索引 `WHERE deleted_at IS NULL`，回收站日记不占用日期唯一性。
-  - [ ] `date_marker` 与 `journal_attachment` 未误加 `deleted_at`。
-  - [ ] UI 状态（选中日期、缩放、画布位置）未混入任何业务表。
+  - [x] 字段、类型与文档一致；`journal.deleted_at` 字段存在。
+  - [x] `journal.date` 为部分唯一索引 `WHERE deleted_at IS NULL`，回收站日记不占用日期唯一性。
+  - [x] `date_marker` 与 `journal_attachment` 未误加 `deleted_at`。
+  - [x] UI 状态（选中日期、缩放、画布位置）未混入任何业务表。
 
 #### C2 首个 Migration
 
 - **涉及范围：** 由 C1 schema 生成迁移文件并可成功应用。
-- **验收标准：** [ ] 全新环境启动后三张表正确创建。
+- **验收标准：** [x] 全新环境启动后三张表正确创建。
 
 #### C3 Repository 实现
 
 - **涉及范围：** `JournalRepository`、`JournalAttachmentRepository`、`DateMarkerRepository` 的接口 + Drizzle 实现（`TECH_DESIGN §7.1`）；覆盖 findByDate / findById / create / update，以及回收站相关：**softDelete**（置 `deleted_at`）、**restore**（清 `deleted_at`）、**hardDelete**（删记录）、**findDeleted**（回收站列表，按 `deleted_at` 倒序）；标记的按日期范围批量查询（供日历加载）。**默认约定：所有普通查询（findByDate / findById / 日历标记查询）只返回 `deleted_at IS NULL` 的正常日记，已删除日记仅通过回收站查询暴露。**
 - **验收标准：**
-  - [ ] Vitest 单测覆盖 CRUD + 软删除/恢复/彻底删除/回收站列表。
-  - [ ] 同一天重复创建 journal 时唯一约束正确报错并被捕获为业务错误。
-  - [ ] 软删除后普通查询与日历标记查询不再返回该日记，回收站查询可返回。
-  - [ ] 恢复时若目标日期已存在正常日记，触发部分唯一索引冲突并上抛为业务错误（供 service 映射为 `JOURNAL_RESTORE_CONFLICT`）。
-  - [ ] Repository 不包含业务规则，业务规则留给 service 层。
+  - [x] Vitest 单测覆盖 CRUD + 软删除/恢复/彻底删除/回收站列表。
+  - [x] 同一天重复创建 journal 时唯一约束正确报错并被捕获为业务错误。
+  - [x] 软删除后普通查询与日历标记查询不再返回该日记，回收站查询可返回。
+  - [x] 恢复时若目标日期已存在正常日记，触发部分唯一索引冲突并上抛为业务错误（供 service 映射为 `JOURNAL_RESTORE_CONFLICT`）。
+  - [x] Repository 不包含业务规则，业务规则留给 service 层。
 
 #### C4 本地文件存储
 
 - **涉及范围：** `LocalFileStorage` 实现 `FileStorage` 接口（save / get / delete / exists，`TECH_DESIGN §9.2`）；附件落在 `data/attachments/`；生成内部唯一 ID 作为文件名；**返回并入库的 file_path 为相对路径 `YYYY/MM/{uuid}.{ext}`，不包含 `attachments/` 前缀与绝对路径**，实际读写由 storage 用数据目录拼接；文件类型/大小校验；路径不依赖临时目录。
 - **验收标准：**
-  - [ ] 保存/读取/删除文件正常，文件持久存在。
-  - [ ] 入库的 `file_path` 为相对路径 `YYYY/MM/{uuid}.{ext}`，重启后仍可通过数据目录拼接访问。
-  - [ ] 非图片类型或超限文件被拒绝。
-  - [ ] 文件路径稳定，重启后仍可访问。
+  - [x] 保存/读取/删除文件正常，文件持久存在。
+  - [x] 入库的 `file_path` 为相对路径 `YYYY/MM/{uuid}.{ext}`，重启后仍可通过数据目录拼接访问。
+  - [x] 非图片类型或超限文件被拒绝。
+  - [x] 文件路径稳定，重启后仍可访问。
 
 ---
 

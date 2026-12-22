@@ -46,6 +46,15 @@ export class DatabaseError extends AppError {
   }
 }
 
+export class UniqueConstraintError extends AppError {
+  readonly table: string;
+  constructor(message: string, table: string) {
+    super(ErrorCode.BUSINESS_ERROR, message, 409);
+    this.name = 'UniqueConstraintError';
+    this.table = table;
+  }
+}
+
 export class InternalError extends AppError {
   constructor(message: string) {
     super(ErrorCode.INTERNAL_ERROR, message, 500);
