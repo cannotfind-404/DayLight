@@ -12,11 +12,16 @@
   },
   "dependencies": {
     "@daylight/contracts": "0.1.0",
+    "better-sqlite3": "^11.10.0",
+    "dayjs": "^1.11.23",
+    "drizzle-orm": "^0.45.4",
     "express": "^4.21.2"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.0",
+    "drizzle-kit": "^0.31.11",
     "tsx": "^4.19.2"
   }
 }

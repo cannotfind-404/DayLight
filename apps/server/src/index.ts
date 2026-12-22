@@ -1,22 +1,30 @@
-import express, { type Request, type Response } from 'express';
+import { loadConfig } from './app/config.js';
+import { resolvePaths } from './app/paths.js';
+import { createApp } from './app/index.js';
+import { createDb } from './infrastructure/database/client.js';
+import { runMigrations } from './infrastructure/database/migrate.js';
+import { logger } from './shared/logger.js';
 import { CONTRACTS_VERSION } from '@daylight/contracts';
 
-const PORT = Number(process.env.PORT) || 3001;
+const config = loadConfig();
+const paths = resolvePaths(config);
 
-const app = express();
-app.use(express.json());
+const { sqlite, db } = createDb(paths.databaseFile);
+runMigrations(db);
 
-app.get('/api/v1/health', (_req: Request, res: Response) => {
-  res.json({ success: true, data: { status: 'ok' } });
-});
-
-app.use((req: Request, res: Response) => {
-  res.status(404).json({
-    success: false,
-    error: { code: 'NOT_FOUND', message: `Not found: ${req.method} ${req.path}` },
+const app = createApp();
+app.listen(config.port, () => {
+  logger.info('server_started', {
+    port: config.port,
+    dataDir: paths.dataDir,
+    contracts: CONTRACTS_VERSION,
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`[daylight-server] listening on http://localhost:${PORT} (contracts v${CONTRACTS_VERSION})`);
-});
+function shutdown(signal: string): void {
+  logger.info('server_shutting_down', { signal });
+  sqlite.close();
+  process.exit(0);
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

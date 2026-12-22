@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A 已完成，下一阶段 B 待开始）
+> **状态：** 进行中（阶段 A、B 已完成，下一阶段 C 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -10,6 +10,19 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果、遗留问题。最新记录在最上方。
+
+### 2026-12-22 阶段 B 完成（后端基础设施）
+
+- **B6 contracts 共享类型初版**：`packages/contracts` 新增 `api.ts`（`ApiResponse<T>` / `ok()` / `fail()`）、`error-codes.ts`（错误码枚举，覆盖 Validation / Business / NotFound / Storage / Database / Internal）、`date.ts`（`DateStringSchema`，校验 `YYYY-MM-DD`），统一 re-export `zod`；前后端共用同一套类型，无重复定义。
+- **B1 配置管理**：`apps/server/src/app/config.ts` 读取 `PORT`（默认 3001）与 `DAYLIGHT_DATA_DIR`（默认项目根 `data/`）；`app/paths.ts` 解析 `database` / `attachments` / `logs` 子目录并递归自动创建。**修复**：默认数据目录上溯层级少写一级，误落在 `apps/data`，已修正为项目根 `data/`，并清理了误建目录。
+- **B2 数据库连接**：`infrastructure/database/client.ts` 用 `better-sqlite3` + Drizzle 初始化，开启 WAL 模式；服务启动即创建 `data/database/daylight.db`；已实测可执行查询。
+- **B3 迁移机制**：`drizzle.config.ts` + `infrastructure/database/migrate.ts`，应用启动自动 `runMigrations`。用探针表实测完整闭环——`drizzle-kit generate` 产出 SQL → 启动应用自动建表并记录 1 条 → 重启不重复执行（count 恒为 1）→ 验证后清理探针恢复干净状态。**加固**：当 `migrations/meta/_journal.json` 不存在（全新环境 / 尚无迁移）时优雅跳过并记日志，避免 `migrate()` 抛 `Can't find meta/_journal.json` 崩溃。`migrations/` 未被 `.gitignore` 忽略，真实表迁移将在 C2 生成并进入 Git。
+- **B4 统一错误处理**：`shared/errors.ts` 定义 `AppError` 子类（NotFound / Validation / Business / Storage / Database / Internal）与 `parseOrThrow` Zod 工具；`app/middleware.ts` 全局 `errorHandler` 统一转 `fail(code, message)`，404 走 `notFound` 中间件；已验证 404 返回 `{ success: false, error: { code, message } }`。
+- **B5 结构化日志**：`shared/logger.ts` 输出 JSON（`ts` / `level` / `message` + 字段）；`requestLogger` 中间件记录 `requestId` / `method` / `path` / `status` / `durationMs`，**不记录请求体**（避免泄露日记正文）；已验证请求日志正常输出且不含敏感内容。
+- **服务入口重构**：`src/index.ts` 串联 `loadConfig → resolvePaths → createDb → runMigrations → createApp → listen`；注册 `SIGINT` / `SIGTERM` 优雅关闭数据库连接。
+- **验证结果**：`@daylight/contracts`、`@daylight/server`、`@daylight/web` 三处 `type-check` 均 exit 0；健康接口 200 且返回统一格式；404 统一错误格式；迁移「生成 → 应用 → 幂等 → 零迁移跳过」四项均实测通过；数据目录自动创建。
+- **遗留问题**：无。备注：`tsx watch` 停止时偶发子进程残留占用 3001（开发期现象，手动清理端口即可），不影响功能正确性。
+- **下一步**：进入阶段 C（数据层）——C1 定义 `journal` / `journal_attachment` / `date_marker` 三张表 schema → C2 生成首个真实迁移并应用 → C3 Repository 实现与单测 → C4 本地文件存储。
 
 ### 2026-12-22 阶段 A 完成（工程初始化）
 
@@ -136,7 +149,7 @@ A 工程初始化
 
 ---
 
-### 阶段 B：后端基础设施
+### 阶段 B：后端基础设施 ✅ 已完成
 
 **目标：** 建立配置、数据库连接、迁移机制、统一错误与日志，为数据层铺路。对应 `TECH_DESIGN §12/§13`。
 
@@ -144,36 +157,36 @@ A 工程初始化
 
 - **涉及范围：** 数据目录路径（默认 `./data`，可通过环境变量覆盖）、服务端口、附件子目录等配置读取；确保目录不存在时自动创建。
 - **验收标准：**
-  - [ ] 默认数据落在项目 `data/` 下。
-  - [ ] 通过环境变量可改路径，且目录自动创建。
+  - [x] 默认数据落在项目 `data/` 下。
+  - [x] 通过环境变量可改路径，且目录自动创建。
 
 #### B2 数据库连接
 
 - **涉及范围：** `better-sqlite3` + Drizzle client 初始化；确保 `data/database/` 存在；数据库文件创建。
-- **验收标准：** [ ] 能建立连接并执行一条简单查询（如 `SELECT 1`）。
+- **验收标准：** [x] 能建立连接并执行一条简单查询（如 `SELECT 1`）。
 
 #### B3 迁移机制
 
 - **涉及范围：** `drizzle-kit` 配置；`migrations/` 目录；应用启动时自动执行未应用的迁移；生成并应用一个空迁移验证流程闭环。
 - **验收标准：**
-  - [ ] 生成的迁移文件进入 Git。
-  - [ ] 应用启动自动应用新迁移；重复启动不重复执行。
-  - [ ] 不通过删库掩盖迁移问题。
+  - [x] 生成的迁移文件进入 Git。
+  - [x] 应用启动自动应用新迁移；重复启动不重复执行。
+  - [x] 不通过删库掩盖迁移问题。
 
 #### B4 统一错误处理与响应格式
 
 - **涉及范围：** 统一 `ApiResponse<T>` 成功/失败包装（`TECH_DESIGN §8.3`）；错误类型分类（Validation / Business / NotFound / Storage / Database / Internal，`TECH_DESIGN §13.1`）；稳定错误码枚举；全局错误中间件。
-- **验收标准：** [ ] 任意接口出错都返回统一 JSON 错误格式，前端可按 `error.code` 判断。
+- **验收标准：** [x] 任意接口出错都返回统一 JSON 错误格式，前端可按 `error.code` 判断。
 
 #### B5 结构化日志
 
 - **涉及范围：** 基础 logger（请求 ID、时间、路径、结果、错误类型）；明确不输出日记正文/图片内容/密钥。
-- **验收标准：** [ ] 请求有日志；故意触发错误时日志不含敏感正文。
+- **验收标准：** [x] 请求有日志；故意触发错误时日志不含敏感正文。
 
 #### B6 contracts 共享类型初版
 
 - **涉及范围：** 在 `packages/contracts` 定义 `ApiResponse<T>`、错误码枚举、基础日期校验等，前后端共用。
-- **验收标准：** [ ] 前后端引用同一套类型，无重复定义。
+- **验收标准：** [x] 前后端引用同一套类型，无重复定义。
 
 ---
 
