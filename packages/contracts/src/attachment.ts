@@ -10,3 +10,8 @@ export const AttachmentSchema = z.object({
   createdAt: z.string(),
 });
 export type Attachment = z.infer<typeof AttachmentSchema>;
+
+export const CreateAttachmentRequestSchema = z.object({
+  journalId: IdSchema,
+});
+export type CreateAttachmentRequest = z.infer<typeof CreateAttachmentRequestSchema>;

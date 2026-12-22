@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2、D3 已完成，下一阶段 D4 待开始）
+> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2、D3、D4 已完成，下一阶段 D5 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -10,6 +10,25 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-22 阶段 D · D4 完成（Attachment API）
+
+- **内容**：按「微步骤 + 每步测」推进，严格遵循用户确认的 7 项要求，实现附件上传/删除 API，保持与 D2/D3 一致的 Router → Service → Repository 分层：
+  - **依赖引入（A）**：`apps/server` 新增运行时依赖 `multer` 与开发依赖 `@types/multer`；采用 `memoryStorage`。Multer 自身设置 `limits.fileSize = MAX_FILE_SIZE`（与 `FileStorage` 的 10MB 限制对齐，避免超大文件先入内存再被拒），并限制单次请求只能上传一个文件（`upload.single('file')`）。
+  - **contracts 扩展**：`packages/contracts/src/attachment.ts` 新增 `CreateAttachmentRequestSchema`（`{ journalId: IdSchema }`）校验 multipart 文本字段，与 `AttachmentSchema` 一并从 `index.ts` 导出。
+  - **Service 层**（`src/modules/attachment/attachment.service.ts`）：构造注入 `JournalAttachmentRepository` + `FileStorage` + `JournalRepository`。
+    - `upload`：先校验关联 Journal 存在且未被软删除（不存在或已删除均抛 `NotFoundError` → 404，要求 C）；`storage.save` 成功后写 DB；DB 写入失败时**回滚删除刚保存的文件**，清理失败仅记 `error` 日志、保留并抛出原始 DB 错误（不被补偿错误覆盖，要求 E）。
+    - `delete`：先删 DB 记录再删物理文件；物理文件不存在（ENOENT）视为清理成功、DB 记录仍删除并记 `warn` 日志；其他文件删除异常抛出（要求 F）。
+  - **路由层**（`src/modules/attachment/attachment.routes.ts`）：统一使用 multipart 字段 `file` 与 `journalId`（要求 D）。multer `fileFilter` 复用 `ALLOWED_IMAGE_MIME_TYPES` 做类型前置校验；`MulterError`（超限/缺文件等）统一捕获转为 400 `ValidationError`。`POST /` 接收 `file`+`journalId` → 201，`DELETE /:id` → 200；路径参数与 `journalId` 走 contracts Zod 校验，失败统一 400。
+  - **App 装配（G）**：`createApp` 签名扩展为 `createApp(db: AppDatabase, attachmentsDir: string)`，由 app 层装配 `LocalFileStorage`、`AttachmentService`（复用已有的 `journalRepo` 实例校验 journal）并挂载 `/api/v1/attachments`；`src/index.ts` 传入 `paths.attachmentsDir`。
+  - **未引入 supertest（B）**：HTTP multipart 行为通过手工 `curl.exe -F` 请求验证，业务规则与失败回滚由 service 单测覆盖。
+  - **未重写已验收代码**：`LocalFileStorage` / `Repository` / 既有错误处理均原样复用；未发现现有实现无法满足要求的情况。
+- **测试**：新增 `attachment.service.test.ts`，9 个用例覆盖：上传持久化（DB 记录 + 物理文件）、Journal 不存在/已软删除拒绝（404）、不支持类型拒绝、超限拒绝、删除语义（DB+文件均清理）、物理文件已缺失仍删除成功（仅 warn）、DB 写入失败时文件回滚（无孤立文件）。测试用独立临时目录，`beforeEach` 清空保证隔离。
+- **HTTP 验证**：临时数据目录 + 端口 3097 启动服务，`curl.exe -F` 实测 14+ 项：上传成功→201（含正确 filePath/mimeType/fileSize，物理文件落盘）、非图片类型→400、超限（10MB+1）→400、无 file→400、坏 journalId 格式→400、关联不存在/已软删除 journal→404、删除→200（物理文件同步消失）、重复删除→404、坏 id 格式→400、合法但不存在的 uuid→404。验证后停服务、清理临时脚本，未污染真实数据。
+  - 顺带确认：`IdSchema` 的 Zod uuid 校验会拒绝变体位非法的字符串（如 `1111...`），属 D1 既定正确行为，非 D4 问题。
+- **验证结果**：三个工作区 `type-check` 通过；`npm test` 共 84 个测试（8 个文件，含新增 9 个 attachment service 用例）全部通过。
+- **遗留问题**：无。附件访问端点（D6）与彻底删除时的附件清理（D5/D7）在后续阶段实现；当前 `DELETE /attachments/:id` 仅覆盖单附件删除。
+- **下一步**：D5 彻底删除日记的附件清理（软删除保留附件，彻底删除才清理记录与物理文件，含不一致日志）。
 
 ### 2026-12-22 阶段 D · D3 完成（DateMarker API）
 
@@ -335,9 +354,9 @@ A 工程初始化
 
 - **涉及范围：** `POST /api/v1/attachments`（接收文件 → 校验 → 存文件 → 写 DB 元数据 → 关联 journal）、`DELETE /api/v1/attachments/:id`（删 DB + 删物理文件）。
 - **验收标准：**
-  - [ ] 上传后图片保存在本地，元数据入库。
-  - [ ] 删除附件同时删除物理文件。
-  - [ ] 上传失败有明确错误反馈，不残留孤立文件。
+  - [x] 上传后图片保存在本地，元数据入库。
+  - [x] 删除附件同时删除物理文件。
+  - [x] 上传失败有明确错误反馈，不残留孤立文件。
 
 #### D5 彻底删除日记的附件清理
 

@@ -8,8 +8,12 @@ import { createJournalRouter } from '../modules/journal/journal.routes.js';
 import { DrizzleDateMarkerRepository } from '../modules/date-marker/drizzle-date-marker.repository.js';
 import { DateMarkerService } from '../modules/date-marker/date-marker.service.js';
 import { createDateMarkerRouter } from '../modules/date-marker/date-marker.routes.js';
+import { LocalFileStorage } from '../infrastructure/storage/local-file-storage.js';
+import { DrizzleJournalAttachmentRepository } from '../modules/attachment/drizzle-attachment.repository.js';
+import { AttachmentService } from '../modules/attachment/attachment.service.js';
+import { createAttachmentRouter } from '../modules/attachment/attachment.routes.js';
 
-export function createApp(db: AppDatabase) {
+export function createApp(db: AppDatabase, attachmentsDir: string) {
   const app = express();
 
   app.use(express.json());
@@ -27,6 +31,11 @@ export function createApp(db: AppDatabase) {
   const dateMarkerRepo = new DrizzleDateMarkerRepository(db);
   const dateMarkerService = new DateMarkerService(dateMarkerRepo);
   app.use('/api/v1/date-markers', createDateMarkerRouter(dateMarkerService));
+
+  const attachmentRepo = new DrizzleJournalAttachmentRepository(db);
+  const attachmentStorage = new LocalFileStorage(attachmentsDir);
+  const attachmentService = new AttachmentService(attachmentRepo, attachmentStorage, journalRepo);
+  app.use('/api/v1/attachments', createAttachmentRouter(attachmentService));
 
   app.use(notFound);
   app.use(errorHandler);

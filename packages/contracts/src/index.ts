@@ -41,5 +41,5 @@ export type {
   DateMarkerQuery,
 } from './date-marker.js';
 
-export { AttachmentSchema } from './attachment.js';
-export type { Attachment } from './attachment.js';
+export { AttachmentSchema, CreateAttachmentRequestSchema } from './attachment.js';
+export type { Attachment, CreateAttachmentRequest } from './attachment.js';
