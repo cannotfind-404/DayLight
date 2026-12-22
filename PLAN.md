@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A、B、C 已完成，下一阶段 D 待开始）
+> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2 已完成，下一阶段 D3 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -9,7 +9,21 @@
 
 ## 进度日志
 
-> 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果、遗留问题。最新记录在最上方。
+> 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-22 阶段 D · D2 完成（Journal API）
+
+- **内容**：实现 Journal 的 4 个 HTTP API 与 service 层业务规则，按「微步骤 + 每步测」推进：
+  - **错误码**：`packages/contracts` 新增 `JOURNAL_ALREADY_EXISTS`；`apps/server/src/shared/errors.ts` 新增 `JournalAlreadyExistsError`（HTTP 409）。
+  - **Service 层**（`src/modules/journal/journal.service.ts`）：构造注入 `JournalRepository`，暴露 `getByDate` / `create` / `update` / `softDelete`；`create` 先查 `findByDate`，存在即抛 `JournalAlreadyExistsError`，并捕获 repo 层 `UniqueConstraintError`（并发兜底）同样转为该错误；显式做 domain → contract 映射（不直接返回 Drizzle 结果，遵守 `TECH_DESIGN §8.1`）；`update` / `softDelete` 对不存在或已删除日记抛 `NotFoundError`（404）。
+  - **路由层**（`src/modules/journal/journal.routes.ts`）：`GET /:date`、`POST /`、`PATCH /:id`、`DELETE /:id`；用 contracts 的 Zod schema + `parseOrThrow` 校验路径参数与 body（校验失败统一走 `errorHandler` 返回 400）；返回统一 `ok()` / `fail()` 格式；`GET` 无日记返回 `200 + data:null`，`POST` 成功返回 201。
+  - **App 装配**：`createApp` 改为 `createApp(db: AppDatabase)`，在 app 层组装 Repository → Service → Router 并挂载到 `/api/v1/journals`；`src/index.ts` 传入 db。不引入 DI 框架。
+- **测试**：新增 `journal.service.test.ts`，9 个用例覆盖：正常读写、重复创建抛 `JOURNAL_ALREADY_EXISTS`、软删除后同日期可再创建、软删除后普通查询不可见、`update`/`softDelete` 对不存在与已删除日记抛 `NotFoundError`。service 层单测 + 真实内存库（`TestDatabase` 单实例模式）。
+- **HTTP 验证**：用临时数据目录 + 临时端口（3099）启动服务，`Invoke-RestMethod` 实测全部端点：GET 空→200/null、POST→201、重复→409、PATCH→200（updatedAt 变化）、DELETE→200、删除后再查→200/null、重复删除/编辑已删除→404、坏日期/坏 uuid→400。验证后清理临时目录，未污染真实数据。
+- **职责分离**：保留 `apps/server/src/modules/journal/types.ts`（domain 类型）不动，contracts 的 API 类型与之有意重复不合并；API 层做映射。
+- **验证结果**：三个工作区 `type-check` 通过；`npm test` 共 66 个测试（contracts 30 + server 36，其中 journal service 新增 9）连续 2 轮全部通过。
+- **遗留问题**：回收站 HTTP API（列表/恢复/彻底删除）属 D7 范围，本阶段未实现；但 Repository 层 `findDeleted` 已具备能力（C3 测试覆盖），软删除的日记在数据层可查。
+- **下一步**：D3 DateMarker API（`GET` 范围查询 / `PUT` 创建或更新 / `DELETE`，每日期最多一个标记，与日记独立）。
 
 ### 2026-12-22 阶段 D · D1 完成（contracts：Zod schemas 与 API 类型）
 
@@ -289,10 +303,10 @@ A 工程初始化
 
 - **涉及范围：** `GET /api/v1/journals/:date`（仅返回正常日记）、`POST /api/v1/journals`、`PATCH /api/v1/journals/:id`、`DELETE /api/v1/journals/:id`（**软删除：置 `deleted_at` 移入回收站，不删除附件**）；service 层实现"同一天最多一篇"业务规则；返回统一格式。
 - **验收标准：**
-  - [ ] 创建/查看/编辑/删除正常（删除为移入回收站，对应 `PRD §7 Journal`）。
-  - [ ] 同一天创建第二篇返回明确业务错误，不产生脏数据。
-  - [ ] 删除后该日记不在普通查询与日历标记中出现，但仍可在回收站查到。
-  - [ ] 业务规则在 service 层单测覆盖。
+  - [x] 创建/查看/编辑/删除正常（删除为移入回收站，对应 `PRD §7 Journal`）。
+  - [x] 同一天创建第二篇返回明确业务错误，不产生脏数据。
+  - [x] 删除后该日记不在普通查询与日历标记中出现，但仍可在回收站查到。
+  - [x] 业务规则在 service 层单测覆盖。
 
 #### D3 DateMarker API
 

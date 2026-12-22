@@ -55,6 +55,13 @@ export class UniqueConstraintError extends AppError {
   }
 }
 
+export class JournalAlreadyExistsError extends AppError {
+  constructor(message = 'a journal already exists for this date') {
+    super(ErrorCode.JOURNAL_ALREADY_EXISTS, message, 409);
+    this.name = 'JournalAlreadyExistsError';
+  }
+}
+
 export class InternalError extends AppError {
   constructor(message: string) {
     super(ErrorCode.INTERNAL_ERROR, message, 500);
