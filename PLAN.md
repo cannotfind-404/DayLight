@@ -11,6 +11,24 @@
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果、遗留问题。最新记录在最上方。
 
+### 2026-12-22 架构决策同步（回收站 / 软删除 / 附件路径 / 多端边界）
+
+- **背景**：阶段 B 完成后、进入 C1 前，确认 v0.1 回收站规则与数据库索引/查询/恢复逻辑的一致性，并检查多端（云同步 / Windows 桌面 / 移动 App）共用后端的架构预留。
+- **已确认并落文档的决策（7 项）**：
+  1. 回收站 UI 入口（左侧导航）与 API 语义确定，UI 位置写入 `UI_DESIGN §4.1 / §7.5`。
+  2. `journal.date` 改为仅对未删除日记生效的部分唯一索引 `WHERE deleted_at IS NULL`（`TECH_DESIGN §6.2`）。
+  3. 只有 `journal` 增加 `deleted_at`，`date_marker` 与 `journal_attachment` 不增加。
+  4. 恢复冲突由后端拒绝并返回 `JOURNAL_RESTORE_CONFLICT`，前端负责交互提示，不静默覆盖（`TECH_DESIGN §8.2`、`PRD §3.2.5 / §5.3`）。
+  5. 附件 `file_path` 确认为相对路径 `YYYY/MM/{uuid}.{ext}`，禁止绝对路径（`TECH_DESIGN §6.2 / §9.3`、`PRD §5.2`）。
+  6. 本地服务监听 host 默认改为 `127.0.0.1`（代码已改：`apps/server/src/app/config.ts` 新增 `host` 字段，`src/index.ts` 监听时传入；`TECH_DESIGN §15.1 / §16.2` 已记录）。
+  7. 数据目录正式 Windows 用户目录（`%APPDATA%\Daylight`）实现留到桌面化阶段，当前仅文档约定，不扩大代码范围（`TECH_DESIGN §16.2 第 22 项`）。
+- **文档更新**：`PRD_v0.1.md`（新增 §3.2.5 回收站、§5.2/§5.3 数据实体与关系、§7 验收项）；`TECH_DESIGN.md`（§6.2 schema 与部分唯一索引、§8.2 API 表与恢复冲突约定、§9.3 文件生命周期区分软删除/彻底删除、新增 §15.2 多端扩展边界、§16.2 追加第 17–23 项决策、§16.3 Electron 收敛为首选倾向）；`UI_DESIGN.md`（§4.1 导航入口、§6.4 标记语义、新增 §7.5 回收站 UI、§11 验收项）。
+- **PLAN 同步**：C1（deleted_at + 部分唯一索引 + 相对路径）、C3（默认过滤已删除 + softDelete/restore/hardDelete/findDeleted）、C4（相对路径入库）、D2（DELETE=软删除）、D5（仅彻底删除清理附件）、新增 D7（回收站 API）、F6/G2（标记与删除语义）、新增 G5（回收站 UI）。
+- **一致性检查结论**：索引（部分唯一）↔ Repository 默认过滤（`deleted_at IS NULL`）↔ 恢复冲突（索引冲突 → service 映射 `JOURNAL_RESTORE_CONFLICT`）↔ 日历标记查询（仅统计正常日记）四处语义已闭环一致，无矛盾；`date_marker` / `journal_attachment` 确认不带 `deleted_at`，附件随所属日记在彻底删除时一并清理。
+- **验证结果**：`@daylight/contracts`、`@daylight/server` `type-check` 通过（host 改动后）；错误码枚举预增 `JOURNAL_RESTORE_CONFLICT`。
+- **遗留问题**：无。未扩展到云同步或其他未来功能的实现，仅保留架构边界文档。
+- **下一步**：进入阶段 C——C1 按更新后的 schema 定义三张表 → C2 生成首个真实迁移 → C3 Repository（含软删除/恢复/回收站查询）→ C4 本地文件存储（相对路径）。
+
 ### 2026-12-22 阶段 B 完成（后端基础设施）
 
 - **B6 contracts 共享类型初版**：`packages/contracts` 新增 `api.ts`（`ApiResponse<T>` / `ok()` / `fail()`）、`error-codes.ts`（错误码枚举，覆盖 Validation / Business / NotFound / Storage / Database / Internal）、`date.ts`（`DateStringSchema`，校验 `YYYY-MM-DD`），统一 re-export `zod`；前后端共用同一套类型，无重复定义。
@@ -197,11 +215,13 @@ A 工程初始化
 #### C1 Schema 定义
 
 - **涉及范围：** `journal`、`journal_attachment`、`date_marker` 三张表（Drizzle schema），字段严格按 `TECH_DESIGN §6.2`：
-  - `journal`：id / date(唯一) / content / created_at / updated_at（UTC 时间戳；date 为 `YYYY-MM-DD` 本地日历日期，不做时区转换）。
-  - `journal_attachment`：id / journal_id / file_path / mime_type / file_size / created_at。
-  - `date_marker`：id / date(唯一) / color / created_at / updated_at。
+  - `journal`：id / date / content / created_at / updated_at / **deleted_at**（UTC 时间戳；date 为 `YYYY-MM-DD` 本地日历日期，不做时区转换）。
+  - `journal_attachment`：id / journal_id / file_path（**相对路径** `YYYY/MM/{uuid}.{ext}`，禁止绝对路径）/ mime_type / file_size / created_at。
+  - `date_marker`：id / date(唯一) / color / created_at / updated_at（不增加 deleted_at）。
 - **验收标准：**
-  - [ ] 字段、类型、唯一约束与文档一致。
+  - [ ] 字段、类型与文档一致；`journal.deleted_at` 字段存在。
+  - [ ] `journal.date` 为部分唯一索引 `WHERE deleted_at IS NULL`，回收站日记不占用日期唯一性。
+  - [ ] `date_marker` 与 `journal_attachment` 未误加 `deleted_at`。
   - [ ] UI 状态（选中日期、缩放、画布位置）未混入任何业务表。
 
 #### C2 首个 Migration
@@ -211,17 +231,20 @@ A 工程初始化
 
 #### C3 Repository 实现
 
-- **涉及范围：** `JournalRepository`、`JournalAttachmentRepository`、`DateMarkerRepository` 的接口 + Drizzle 实现（`TECH_DESIGN §7.1`）；覆盖 findByDate / findById / create / update / delete，以及标记的按日期范围批量查询（供日历加载）。
+- **涉及范围：** `JournalRepository`、`JournalAttachmentRepository`、`DateMarkerRepository` 的接口 + Drizzle 实现（`TECH_DESIGN §7.1`）；覆盖 findByDate / findById / create / update，以及回收站相关：**softDelete**（置 `deleted_at`）、**restore**（清 `deleted_at`）、**hardDelete**（删记录）、**findDeleted**（回收站列表，按 `deleted_at` 倒序）；标记的按日期范围批量查询（供日历加载）。**默认约定：所有普通查询（findByDate / findById / 日历标记查询）只返回 `deleted_at IS NULL` 的正常日记，已删除日记仅通过回收站查询暴露。**
 - **验收标准：**
-  - [ ] Vitest 单测覆盖 CRUD。
+  - [ ] Vitest 单测覆盖 CRUD + 软删除/恢复/彻底删除/回收站列表。
   - [ ] 同一天重复创建 journal 时唯一约束正确报错并被捕获为业务错误。
+  - [ ] 软删除后普通查询与日历标记查询不再返回该日记，回收站查询可返回。
+  - [ ] 恢复时若目标日期已存在正常日记，触发部分唯一索引冲突并上抛为业务错误（供 service 映射为 `JOURNAL_RESTORE_CONFLICT`）。
   - [ ] Repository 不包含业务规则，业务规则留给 service 层。
 
 #### C4 本地文件存储
 
-- **涉及范围：** `LocalFileStorage` 实现 `FileStorage` 接口（save / get / delete / exists，`TECH_DESIGN §9.2`）；附件落在 `data/attachments/`；生成内部唯一 ID 作为文件名；文件类型/大小校验；路径不依赖临时目录。
+- **涉及范围：** `LocalFileStorage` 实现 `FileStorage` 接口（save / get / delete / exists，`TECH_DESIGN §9.2`）；附件落在 `data/attachments/`；生成内部唯一 ID 作为文件名；**返回并入库的 file_path 为相对路径 `YYYY/MM/{uuid}.{ext}`，不包含 `attachments/` 前缀与绝对路径**，实际读写由 storage 用数据目录拼接；文件类型/大小校验；路径不依赖临时目录。
 - **验收标准：**
   - [ ] 保存/读取/删除文件正常，文件持久存在。
+  - [ ] 入库的 `file_path` 为相对路径 `YYYY/MM/{uuid}.{ext}`，重启后仍可通过数据目录拼接访问。
   - [ ] 非图片类型或超限文件被拒绝。
   - [ ] 文件路径稳定，重启后仍可访问。
 
@@ -238,10 +261,11 @@ A 工程初始化
 
 #### D2 Journal API
 
-- **涉及范围：** `GET /api/v1/journals/:date`、`POST /api/v1/journals`、`PATCH /api/v1/journals/:id`、`DELETE /api/v1/journals/:id`；service 层实现"同一天最多一篇"业务规则；返回统一格式。
+- **涉及范围：** `GET /api/v1/journals/:date`（仅返回正常日记）、`POST /api/v1/journals`、`PATCH /api/v1/journals/:id`、`DELETE /api/v1/journals/:id`（**软删除：置 `deleted_at` 移入回收站，不删除附件**）；service 层实现"同一天最多一篇"业务规则；返回统一格式。
 - **验收标准：**
-  - [ ] 创建/查看/编辑/删除正常（对应 `PRD §7 Journal`）。
+  - [ ] 创建/查看/编辑/删除正常（删除为移入回收站，对应 `PRD §7 Journal`）。
   - [ ] 同一天创建第二篇返回明确业务错误，不产生脏数据。
+  - [ ] 删除后该日记不在普通查询与日历标记中出现，但仍可在回收站查到。
   - [ ] 业务规则在 service 层单测覆盖。
 
 #### D3 DateMarker API
@@ -260,11 +284,12 @@ A 工程初始化
   - [ ] 删除附件同时删除物理文件。
   - [ ] 上传失败有明确错误反馈，不残留孤立文件。
 
-#### D5 删除日记的附件清理
+#### D5 彻底删除日记的附件清理
 
-- **涉及范围：** 删除 journal 时，删除其关联 attachment 记录与物理文件；处理"DB 删除成功但文件删除失败"等不一致，记录日志，不静默遗留（`TECH_DESIGN §9.3`）。
+- **涉及范围：** 软删除（移入回收站）时**保留**附件记录与物理文件；只有彻底删除（回收站清除）journal 时，才删除其关联 attachment 记录与物理文件；处理"DB 删除成功但文件删除失败"等不一致，记录日志，不静默遗留（`TECH_DESIGN §9.3`）。
 - **验收标准：**
-  - [ ] 删除日记后，其附件物理文件被清理。
+  - [ ] 软删除后附件物理文件与记录仍然保留，可在回收站预览。
+  - [ ] 彻底删除后，其附件物理文件与记录被清理。
   - [ ] 不一致情况有日志记录，可排查。
   - [ ] 单测覆盖该流程。
 
@@ -272,6 +297,16 @@ A 工程初始化
 
 - **涉及范围：** 提供附件读取端点（如 `GET /api/v1/attachments/:id` 返回图片），供前端预览；做路径校验，禁止任意文件访问（`TECH_DESIGN §11.1`）。
 - **验收标准：** [ ] 前端可通过该端点加载图片；尝试访问非法路径被拒绝。
+
+#### D7 回收站 API
+
+- **涉及范围：** `GET /api/v1/recycle-bin/journals`（列表，含附件数量，按删除时间倒序）、`POST /api/v1/recycle-bin/journals/:id/restore`（恢复到原日期，冲突返回 `JOURNAL_RESTORE_CONFLICT`）、`DELETE /api/v1/recycle-bin/journals/:id`（彻底删除，清理附件）；service 层处理恢复冲突判定与彻底删除的附件清理（`TECH_DESIGN §8.2 / §9.3`、`PRD §3.2.5`）。
+- **验收标准：**
+  - [ ] 回收站列表仅返回 `deleted_at` 非空的日记，按删除时间倒序。
+  - [ ] 恢复成功后日记回到原日期，普通查询与日历标记重新可见。
+  - [ ] 目标日期已有正常日记时恢复返回 `JOURNAL_RESTORE_CONFLICT`，不覆盖、不合并现有数据。
+  - [ ] 彻底删除后记录与附件物理文件均被清理，回收站列表不再包含。
+  - [ ] 业务规则在 service 层单测覆盖。
 
 ---
 
@@ -351,10 +386,10 @@ A 工程初始化
 #### F6 标记显示与操作
 
 - **涉及范围：**
-  - 日记存在标记：由日记数据计算，有日记则显示小点，删除后消失（`UI_DESIGN §6.4`）。
+  - 日记存在标记：由日记数据计算，有正常日记则显示小点，日记移入回收站或彻底删除后消失（`UI_DESIGN §6.4`）。
   - 手动颜色标记：显示颜色点；提供颜色选择器 Popover（5 种颜色，`UI_DESIGN §2.3`）；支持添加/修改/删除；与日记标记可共存、可区分（`UI_DESIGN §6.5`）。
 - **验收标准：**
-  - [ ] 有日记的日期显示自动标记；删除日记后消失。
+  - [ ] 有正常日记的日期显示自动标记；日记移入回收站或彻底删除后消失。
   - [ ] 可添加/修改/删除手动颜色标记；无日记也可存在。
   - [ ] 两种标记同时可见且可区分。
 
@@ -362,7 +397,7 @@ A 工程初始化
 
 ### 阶段 G：Journal
 
-**目标：** 实现日记的查看/编辑/删除、文字编辑、图片附件与空状态。对应 `PRD §3.2`、`UI_DESIGN §7`。
+**目标：** 实现日记的查看/编辑/删除（移入回收站）、文字编辑、图片附件、空状态与回收站 UI。对应 `PRD §3.2`、`UI_DESIGN §7`。
 
 #### G1 日记面板框架
 
@@ -371,11 +406,11 @@ A 工程初始化
 
 #### G2 文字编辑
 
-- **涉及范围：** 创建 / 查看 / 编辑 / 删除；采用 §2.1 确认的保存策略（防抖自动保存）；删除需确认弹窗（`UI_DESIGN §5.3`）；编辑器无传统表单感，placeholder 轻量（`UI_DESIGN §7.2`）。
+- **涉及范围：** 创建 / 查看 / 编辑 / 删除（**删除 = 移入回收站**，调 D2 软删除接口）；采用 §2.1 确认的保存策略（防抖自动保存）；删除需确认弹窗（`UI_DESIGN §5.3`）；编辑器无传统表单感，placeholder 轻量（`UI_DESIGN §7.2`）。
 - **验收标准：**
   - [ ] 每天最多一篇；已有则打开现有，不允许新建第二篇。
   - [ ] 文字内容保存后刷新/重启仍在。
-  - [ ] 删除有确认，不致误触。
+  - [ ] 删除有确认，不致误触；删除后日记进入回收站，不在当前视图与日历标记中出现。
 
 #### G3 图片附件
 
@@ -389,6 +424,15 @@ A 工程初始化
 
 - **涉及范围：** 无日记时显示日期 + 轻量提示 + 创建入口；不显示打卡/缺失/负面信息（`PRD §3.2.4`、`UI_DESIGN §7.4`）。
 - **验收标准：** [ ] 空状态安静轻量，不制造填写压力。
+
+#### G5 回收站 UI
+
+- **涉及范围：** 左侧导航「回收站」入口（`UI_DESIGN §4.1`）；回收站列表（日期、正文预览、删除时间、附件数量，调 D7 列表接口）；「恢复」操作（冲突时按 `JOURNAL_RESTORE_CONFLICT` 提示用户，不静默覆盖）；「彻底删除」操作（二次确认弹窗，`UI_DESIGN §7.5`）；空状态。
+- **验收标准：**
+  - [ ] 左侧导航可进入回收站，列表正确显示已删除日记。
+  - [ ] 恢复成功后日记回到原日期；冲突时给出明确提示，不覆盖现有日记。
+  - [ ] 彻底删除有二次确认，确认后从列表移除且附件被清理。
+  - [ ] 回收站为空时有轻量空状态。
 
 ---
 
