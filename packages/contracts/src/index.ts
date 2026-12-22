@@ -10,3 +10,36 @@ export type { ErrorCode as ErrorCodeType } from './error-codes.js';
 
 export { DateStringSchema } from './date.js';
 export type { DateString } from './date.js';
+
+export { IdSchema } from './common.js';
+export type { Id } from './common.js';
+
+export {
+  CreateJournalRequestSchema,
+  UpdateJournalRequestSchema,
+  JournalSchema,
+  RecycleBinJournalItemSchema,
+} from './journal.js';
+export type {
+  CreateJournalRequest,
+  UpdateJournalRequest,
+  Journal,
+  RecycleBinJournalItem,
+} from './journal.js';
+
+export {
+  MARKER_COLORS,
+  MarkerColorSchema,
+  UpsertDateMarkerRequestSchema,
+  DateMarkerSchema,
+  DateMarkerQuerySchema,
+} from './date-marker.js';
+export type {
+  MarkerColor,
+  UpsertDateMarkerRequest,
+  DateMarker,
+  DateMarkerQuery,
+} from './date-marker.js';
+
+export { AttachmentSchema } from './attachment.js';
+export type { Attachment } from './attachment.js';

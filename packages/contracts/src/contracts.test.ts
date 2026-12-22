@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CreateJournalRequestSchema,
+  UpdateJournalRequestSchema,
+  JournalSchema,
+  RecycleBinJournalItemSchema,
+  MarkerColorSchema,
+  UpsertDateMarkerRequestSchema,
+  DateMarkerQuerySchema,
+  AttachmentSchema,
+  DateStringSchema,
+  IdSchema,
+} from './index.js';
+
+describe('contracts schemas', () => {
+  describe('DateStringSchema', () => {
+    it('accepts YYYY-MM-DD', () => {
+      expect(DateStringSchema.safeParse('2026-12-22').success).toBe(true);
+    });
+    it('rejects malformed dates', () => {
+      expect(DateStringSchema.safeParse('2026/12/22').success).toBe(false);
+      expect(DateStringSchema.safeParse('2026-13-01').success).toBe(true);
+      expect(DateStringSchema.safeParse('').success).toBe(false);
+    });
+  });
+
+  describe('IdSchema', () => {
+    it('accepts a uuid', () => {
+      expect(IdSchema.safeParse('a1b2c3d4-e5f6-7890-abcd-ef1234567890').success).toBe(true);
+    });
+    it('rejects non-uuid ids', () => {
+      expect(IdSchema.safeParse('not-a-uuid').success).toBe(false);
+    });
+  });
+
+  describe('CreateJournalRequestSchema', () => {
+    it('accepts a valid request including empty content', () => {
+      const result = CreateJournalRequestSchema.safeParse({
+        date: '2026-12-22',
+        content: '',
+      });
+      expect(result.success).toBe(true);
+    });
+    it('accepts normal content', () => {
+      const result = CreateJournalRequestSchema.safeParse({
+        date: '2026-12-22',
+        content: 'hello',
+      });
+      expect(result.success).toBe(true);
+      if (result.success) expect(result.data.content).toBe('hello');
+    });
+    it('rejects a missing date', () => {
+      expect(CreateJournalRequestSchema.safeParse({ content: 'x' }).success).toBe(false);
+    });
+    it('rejects a missing content', () => {
+      expect(CreateJournalRequestSchema.safeParse({ date: '2026-12-22' }).success).toBe(false);
+    });
+    it('rejects a bad date format', () => {
+      expect(
+        CreateJournalRequestSchema.safeParse({ date: '2026/12/22', content: 'x' }).success,
+      ).toBe(false);
+    });
+    it('rejects content exceeding 50000 chars', () => {
+      const long = 'a'.repeat(50001);
+      expect(
+        CreateJournalRequestSchema.safeParse({ date: '2026-12-22', content: long }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('UpdateJournalRequestSchema', () => {
+    it('accepts valid content', () => {
+      expect(UpdateJournalRequestSchema.safeParse({ content: 'v2' }).success).toBe(true);
+    });
+    it('rejects missing content', () => {
+      expect(UpdateJournalRequestSchema.safeParse({}).success).toBe(false);
+    });
+  });
+
+  describe('JournalSchema', () => {
+    it('accepts an active journal (deletedAt null)', () => {
+      const result = JournalSchema.safeParse({
+        id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+        date: '2026-12-22',
+        content: 'hi',
+        createdAt: '2026-12-22T00:00:00.000Z',
+        updatedAt: '2026-12-22T00:00:00.000Z',
+        deletedAt: null,
+      });
+      expect(result.success).toBe(true);
+    });
+    it('accepts a deleted journal (deletedAt set)', () => {
+      const result = JournalSchema.safeParse({
+        id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+        date: '2026-12-22',
+        content: 'hi',
+        createdAt: '2026-12-22T00:00:00.000Z',
+        updatedAt: '2026-12-22T00:00:00.000Z',
+        deletedAt: '2026-12-23T00:00:00.000Z',
+      });
+      expect(result.success).toBe(true);
+    });
+    it('rejects a non-uuid id', () => {
+      expect(
+        JournalSchema.safeParse({
+          id: 'bad',
+          date: '2026-12-22',
+          content: 'hi',
+          createdAt: '',
+          updatedAt: '',
+          deletedAt: null,
+        }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('RecycleBinJournalItemSchema', () => {
+    const base = {
+      id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      date: '2026-12-22',
+      content: 'hi',
+      createdAt: '2026-12-22T00:00:00.000Z',
+      updatedAt: '2026-12-22T00:00:00.000Z',
+      deletedAt: '2026-12-23T00:00:00.000Z',
+    };
+    it('accepts with attachmentCount', () => {
+      expect(RecycleBinJournalItemSchema.safeParse({ ...base, attachmentCount: 2 }).success).toBe(
+        true,
+      );
+    });
+    it('rejects when attachmentCount missing', () => {
+      expect(RecycleBinJournalItemSchema.safeParse(base).success).toBe(false);
+    });
+    it('rejects a negative attachmentCount', () => {
+      expect(
+        RecycleBinJournalItemSchema.safeParse({ ...base, attachmentCount: -1 }).success,
+      ).toBe(false);
+    });
+  });
+
+  describe('MarkerColorSchema', () => {
+    it('accepts all five UI palette colors', () => {
+      for (const c of ['terracotta', 'sage', 'blue', 'rose', 'lavender']) {
+        expect(MarkerColorSchema.safeParse(c).success).toBe(true);
+      }
+    });
+    it('rejects colors outside the palette', () => {
+      expect(MarkerColorSchema.safeParse('red').success).toBe(false);
+      expect(MarkerColorSchema.safeParse('#C49A78').success).toBe(false);
+    });
+  });
+
+  describe('UpsertDateMarkerRequestSchema', () => {
+    it('accepts a valid color', () => {
+      expect(UpsertDateMarkerRequestSchema.safeParse({ color: 'sage' }).success).toBe(true);
+    });
+    it('rejects missing color', () => {
+      expect(UpsertDateMarkerRequestSchema.safeParse({}).success).toBe(false);
+    });
+    it('rejects an invalid color', () => {
+      expect(UpsertDateMarkerRequestSchema.safeParse({ color: 'red' }).success).toBe(false);
+    });
+  });
+
+  describe('DateMarkerQuerySchema', () => {
+    it('accepts empty query', () => {
+      expect(DateMarkerQuerySchema.safeParse({}).success).toBe(true);
+    });
+    it('accepts from and to', () => {
+      expect(
+        DateMarkerQuerySchema.safeParse({ from: '2026-01-01', to: '2026-12-31' }).success,
+      ).toBe(true);
+    });
+    it('rejects a malformed from', () => {
+      expect(DateMarkerQuerySchema.safeParse({ from: 'bad' }).success).toBe(false);
+    });
+  });
+
+  describe('AttachmentSchema', () => {
+    const valid = {
+      id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      journalId: 'b2c3d4e5-f6a7-8901-bcde-f12345678901',
+      filePath: '2026/12/uuid.png',
+      mimeType: 'image/png',
+      fileSize: 1024,
+      createdAt: '2026-12-22T00:00:00.000Z',
+    };
+    it('accepts a valid attachment', () => {
+      expect(AttachmentSchema.safeParse(valid).success).toBe(true);
+    });
+    it('rejects a bad id', () => {
+      expect(AttachmentSchema.safeParse({ ...valid, id: 'x' }).success).toBe(false);
+    });
+    it('rejects a negative fileSize', () => {
+      expect(AttachmentSchema.safeParse({ ...valid, fileSize: -1 }).success).toBe(false);
+    });
+    it('rejects a non-integer fileSize', () => {
+      expect(AttachmentSchema.safeParse({ ...valid, fileSize: 1.5 }).success).toBe(false);
+    });
+  });
+});

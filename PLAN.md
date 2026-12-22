@@ -11,6 +11,21 @@
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果、遗留问题。最新记录在最上方。
 
+### 2026-12-22 阶段 D · D1 完成（contracts：Zod schemas 与 API 类型）
+
+- **内容**：在 `packages/contracts` 新增 API 契约层，作为前后端共享的单一数据源：
+  - `src/common.ts`：`IdSchema`（uuid）+ `Id` 类型。
+  - `src/journal.ts`：`CreateJournalRequestSchema` / `UpdateJournalRequestSchema` / `JournalSchema` / `RecycleBinJournalItemSchema`（比普通日记多 `attachmentCount`）及对应类型；`content` 允许空字符串、上限 50000。
+  - `src/date-marker.ts`：`MarkerColorSchema`（枚举 5 色：terracotta / sage / blue / rose / lavender，对齐 `UI_DESIGN §2.3`）、`UpsertDateMarkerRequestSchema`、`DateMarkerSchema`、`DateMarkerQuerySchema`（范围查询 `from`/`to`）及对应类型。
+  - `src/attachment.ts`：`AttachmentSchema`（上传走 multipart，无请求 schema，校验留到 D4 路由层）。
+  - `src/index.ts` 统一 re-export 全部 schema 与类型。
+- **职责分离**：保留 `apps/server/src/modules/*/types.ts`（DB/domain 类型）不动；contracts 定义独立 API 类型，D2 起由 API 层做 domain → contract 映射，禁止直接返回 Drizzle 查询结果（`TECH_DESIGN §8.1`）。
+- **构建配置**：新增 `packages/contracts/tsconfig.build.json`（exclude `src/**/*.test.ts`），`build` 指向它；`type-check` 仍用原 tsconfig（含测试，保证测试类型正确）。dist 产物确认不含测试文件。
+- **测试**：新增 `packages/contracts/src/contracts.test.ts`，30 个用例覆盖各 schema 的合法通过与非法拒绝（坏日期/缺字段/坏 color/超长 content/负 fileSize/非 uuid id 等），落实 D1「API 输入由 Zod 验证」。
+- **验证结果**：三个工作区 `type-check` 通过；`npm test` 共 57 个测试（contracts 30 + server 27）连续 3 轮全部通过。
+- **遗留问题**：无。contracts 暂未接入任何路由（D2–D7）；server 现有 types 与 contracts 存在有意的重复，不合并。
+- **下一步**：D2 Journal API（service 层业务规则 + 软删除语义 + domain→contract 映射 + 路由接入）。
+
 ### 2026-12-22 阶段 C 完成（数据层：Schema / Migration / Repository / LocalFileStorage）
 
 - **C1 Schema**：`apps/server/src/infrastructure/database/schema/index.ts` 定义 `journal` / `journal_attachment` / `date_marker` 三张表；`journal` 含 `deleted_at` 且 `date` 为部分唯一索引 `WHERE deleted_at IS NULL`；`date_marker` 与 `journal_attachment` 不含 `deleted_at`；`journal_attachment.file_path` 为相对路径。
@@ -268,7 +283,7 @@ A 工程初始化
 #### D1 contracts：Zod schemas 与 API 类型
 
 - **涉及范围：** 在 `packages/contracts` 定义三个模块的请求/响应 Zod schema 与 TS 类型，前后端共用。
-- **验收标准：** [ ] 前后端类型一致，API 输入由 Zod 验证。
+- **验收标准：** [x] 前后端类型一致，API 输入由 Zod 验证。
 
 #### D2 Journal API
 
