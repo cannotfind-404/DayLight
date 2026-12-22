@@ -1146,6 +1146,13 @@ SQLite + Local File Storage
 7. **Monorepo 管理：** 使用 npm workspaces 管理 `apps/` 与 `packages/`，不引入额外的 monorepo 工具。
 8. **字体：** v0.1 使用系统字体栈，不额外引入字体文件。
 9. **Settings：** v0.1 在左侧导航保留「设置」入口，仅提供占位页面，不实现具体设置功能。
+10. **后端 HTTP 框架：** 使用 Express，符合"轻量 HTTP API"定位。
+11. **SQLite 驱动：** 使用 `better-sqlite3`（同步 API，本地应用首选，Drizzle 官方支持）。
+12. **迁移工具：** 使用 `drizzle-kit` 生成与执行迁移。
+13. **日期处理：** 使用 `dayjs` 处理日历计算与日期格式化。
+14. **ID 生成：** 使用 Node 内置 `crypto.randomUUID()`，不引入额外依赖。
+15. **开发并发：** 使用 `concurrently` 让根 `npm run dev` 同时启动前后端。
+16. **日记保存策略：** 采用防抖自动保存（输入停止约 800ms 后保存），降低使用负担；删除操作仍需确认弹窗。
 
 ## 16.3 尚未最终确定的事项
 
