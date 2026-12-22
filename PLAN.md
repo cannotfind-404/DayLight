@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2 已完成，下一阶段 D3 待开始）
+> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2、D3 已完成，下一阶段 D4 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -10,6 +10,21 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-22 阶段 D · D3 完成（DateMarker API）
+
+- **内容**：实现 DateMarker 的 3 个 HTTP API 与 service 层，保持与 D2 一致的 Router → Service → Repository 分层：
+  - **Service 层**（`src/modules/date-marker/date-marker.service.ts`）：构造注入 `DateMarkerRepository`，暴露 `findByRange(from?, to?)` / `upsert(date, color)` / `deleteByDate(date)`；显式 domain → contract 映射（不直接返回 Drizzle 结果，遵守 `TECH_DESIGN §8.1`）；`deleteByDate` 对不存在标记抛 `NotFoundError`（404）。
+  - **范围查询**：`from`/`to` 均可选。因已验收的 `findByRange(from, to)` 两参数必填（不修改 Repository），在 service 层用边界值填充缺失参数：`from` 缺省 `'0000-01-01'`、`to` 缺省 `'9999-12-31'`。两者均为合法 `YYYY-MM-DD` 格式（通过 `DateStringSchema` 正则校验），且 ISO 日期的字典序等于时间序，传给 drizzle `between()` 做字符串比较无冲突。都不传 = 全量，只传一边 = 单边过滤。
+  - **路由层**（`src/modules/date-marker/date-marker.routes.ts`）：`GET /`（`DateMarkerQuerySchema` 校验查询参数）、`PUT /:date`（`DateStringSchema` + `UpsertDateMarkerRequestSchema`，统一返回 200，不区分创建/更新）、`DELETE /:date`（404 on missing）。校验失败统一走 `errorHandler` 返回 400。
+  - **App 装配**：`app/index.ts` 挂载 `/api/v1/date-markers`，与 journal 路由并列。
+  - **类型映射细节**：domain `DateMarker.color` 是 `string`（DB 层宽松，不约束枚举），contract 要求 `MarkerColor` 枚举。因所有写入均经路由层 Zod 校验，存库值必然合法，故在 service 映射边界做 `m.color as MarkerColor` 断言——不放宽 contract、不修改已验收的 Repository，是标准的边界断言。
+- **测试**：新增 `date-marker.service.test.ts`，9 个用例覆盖：upsert 创建/同日期更新（id 不变）、findByRange 无参（默认边界全量）/双边/仅 from/仅 to/无匹配空数组、deleteByDate 成功与 `NotFoundError`。沿用 `TestDatabase` 单实例模式。
+- **HTTP 验证**：临时数据目录 + 端口 3098 启动服务，`Invoke-RestMethod` 实测 14 项：GET 无参→空数组、PUT 创建/更新（同 id、updatedAt 变化）、GET 范围/单边过滤正确、DELETE→200、重复删除→404、坏日期/坏 color/坏查询参数→400。验证后清理临时目录，未污染真实数据。
+- **独立性验证**：标记与日记完全独立由 schema 设计保证（`date_markers` 表无 journal 外键、无级联）；curl 中所有标记均在无对应日记的情况下创建，验证「无日记也可有标记」。
+- **验证结果**：三个工作区 `type-check` 通过；`npm test` 共 75 个测试（新增 9 个 date-marker service 用例）连续 2 轮全部通过。
+- **遗留问题**：无。所有验收项已勾选。
+- **下一步**：D4 Attachment API（`POST` 上传文件 → 校验 → 存文件 → 写 DB 元数据 → 关联 journal；`DELETE` 删 DB + 删物理文件）。需评估是否引入 `supertest`/`multer` 等依赖（D2 时商定 D4 统一评估）。
 
 ### 2026-12-22 阶段 D · D2 完成（Journal API）
 
@@ -312,9 +327,9 @@ A 工程初始化
 
 - **涉及范围：** `GET /api/v1/date-markers`（支持按年份/日期范围批量查询，供日历一次加载全年标记）、`PUT /api/v1/date-markers/:date`（创建或更新）、`DELETE /api/v1/date-markers/:date`。
 - **验收标准：**
-  - [ ] 增删改查正常。
-  - [ ] 手动标记与日记完全独立：删除日记不影响标记，无日记也可有标记（`PRD §3.1.6`）。
-  - [ ] 每个日期最多一个手动标记。
+  - [x] 增删改查正常。
+  - [x] 手动标记与日记完全独立：删除日记不影响标记，无日记也可有标记（`PRD §3.1.6`）。
+  - [x] 每个日期最多一个手动标记。
 
 #### D4 Attachment API
 
