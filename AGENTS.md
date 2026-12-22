@@ -18,11 +18,11 @@ Daylight 是一个 Local-first 的个人生活管理系统。
 
 开始任务前，根据任务阅读相关文档：
 
-- 产品理念：`LIFE.md`
-- 产品需求：`PRD_v0.1.md`
-- 技术架构：`TECH_DESIGN.md`
-- UI 设计：`UI_DESIGN.md`
-- 开发计划：`PLAN.md`（如已创建）
+- 产品理念：`docs/LIFE.md`
+- 产品需求：`docs/PRD_v0.1.md`
+- 技术架构：`docs/TECH_DESIGN.md`
+- UI 设计：`docs/UI_DESIGN.md`
+- 开发计划：`PLAN.md`（如已创建，位于项目根目录）
 
 如果文档之间存在冲突、歧义或信息不足，先向用户说明，不要擅自决定。
 
