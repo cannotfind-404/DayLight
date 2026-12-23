@@ -2,7 +2,7 @@
 
 Local-first 的个人生活管理系统。以年度日历为载体，记录每一天的文字与图片，数据完全保存在本地。
 
-当前版本：**v0.1（开发中）**——阶段 A（工程初始化）、B（后端基础设施）、C（数据层）已完成，阶段 D（后端 API）待开始。详见 [PLAN.md](./PLAN.md)。
+当前版本：**v0.1（开发已完成）**——阶段 A（工程初始化）、B（后端基础设施）、C（数据层）、D（后端 API）、E（前端基础设施）、F（年度日历）、G（日记面板）、H（Settings 与三栏宽度）、I（集成联调与测试）、J（验收）均已交付。详见 [PLAN_v0.1.md](./docs/PLAN_v0.1.md)。
 
 ## 技术栈
 
@@ -12,7 +12,7 @@ Local-first 的个人生活管理系统。以年度日历为载体，记录每�
 | 后端 | Node.js + Express + TypeScript |
 | 数据库 | SQLite（better-sqlite3，WAL 模式）+ Drizzle ORM |
 | 文件存储 | 本地文件系统（附件相对路径 `YYYY/MM/{uuid}.{ext}`） |
-| 测试 | Vitest（后端） |
+| 测试 | Vitest（contracts / server / web） |
 | 架构 | npm workspaces monorepo + 分层架构（Presentation / Application / Domain / Infrastructure） |
 
 ## 仓库结构
@@ -24,14 +24,13 @@ daylight/
 │   └── web/           # 前端应用（Vue 3 + Vite）
 ├── packages/
 │   └── contracts/     # 前后端共享的 API 类型与 Zod schema
-├── docs/              # 产品与技术文档
-├── PLAN.md            # 开发计划与进度日志
+├── docs/              # 产品与技术文档（PRD / PLAN / 设计文档 / ui-mockup.html）
 └── AGENTS.md          # 开发协作规范
 ```
 
 ## 快速开始
 
-环境要求：Node.js（建议 20+）、npm。
+环境要求：Node.js 24.19.0（见根目录 `.nvmrc`）、npm。
 
 ```bash
 # 安装依赖（monorepo，根目录执行一次即可）
@@ -54,7 +53,7 @@ npm run dev:web      # 仅前端（vite）
 
 | 命令 | 说明 |
 |---|---|
-| `npm test` | 运行后端全部测试 |
+| `npm test` | 运行全部测试（contracts / server / web） |
 | `npm run type-check` | 全工作区类型检查（contracts / server / web） |
 | `npm run build` | 构建后端与前端产物 |
 
@@ -80,10 +79,11 @@ npm run dev:web      # 仅前端（vite）
 
 - 产品理念：[docs/LIFE.md](./docs/LIFE.md)
 - 产品需求：[docs/PRD_v0.1.md](./docs/PRD_v0.1.md)
-- 技术架构：[docs/TECH_DESIGN.md](./docs/TECH_DESIGN.md)
-- UI 设计：[docs/UI_DESIGN.md](./docs/UI_DESIGN.md)
+- 技术架构：[docs/TECH_DESIGN_v0.1.md](./docs/TECH_DESIGN_v0.1.md)
+- UI 设计：[docs/UI_DESIGN_v0.1.md](./docs/UI_DESIGN_v0.1.md)
 - 测试规范：[docs/TEST.md](./docs/TEST.md)
-- 开发计划与进度：[PLAN.md](./PLAN.md)
+- 开发计划与进度：[docs/PLAN_v0.1.md](./docs/PLAN_v0.1.md)
+- 视觉参考：[docs/ui-mockup.html](./docs/ui-mockup.html)
 - 协作规范：[AGENTS.md](./AGENTS.md)
 
 ## 开发约定
@@ -91,5 +91,25 @@ npm run dev:web      # 仅前端（vite）
 - 数据库结构变更必须通过 **Migration**（`drizzle-kit`）管理，禁止直接改表。
 - UI 不直接访问数据库，业务逻辑与 UI 分离。
 - 遵循 TypeScript Strict Mode，避免 `any`。
-- 每完成一个任务或阶段，同步更新 `PLAN.md` 的验收 checklist 与进度日志。
+- 每完成一个任务或阶段，同步更新 `docs/PLAN_v0.1.md` 的验收 checklist 与进度日志。
 - 不提前实现未来功能，不进行没有实际必要的抽象。
+
+## 提交规范
+
+每次提交（commit）前，提交信息必须以 `[类型]` 前缀开头，后用空格接简短描述。
+
+| 前缀 | 含义 |
+|---|---|
+| `[ADD]` | 新增功能、代码、文件或接口 |
+| `[FIX]` | 修复缺陷 / bug |
+| `[DOCS]` | 文档变更（PRD / PLAN / 设计文档等） |
+| `[CHORE]` | 工程杂项与收尾（验收清单、归档、配置、测试修复等） |
+
+多个前缀可叠加表示「类别 + 动作」，例如 `[DOCS][ADD]`。
+
+示例（取自仓库 Git 历史）：
+
+- `[ADD] D6 后端 附件读取端点`
+- `[FIX] 修复日历放大模糊的 bug`
+- `[DOCS] 建立多电脑协同工作的统一环境配置约束`
+- `[CHORE] v0.1 收尾：验收清单全勾选 + PLAN 归档 + 根级测试修复`
