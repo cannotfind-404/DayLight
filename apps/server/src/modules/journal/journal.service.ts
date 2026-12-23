@@ -1,6 +1,11 @@
-import type { Journal as ContractJournal } from '@daylight/contracts';
+import type { Journal as ContractJournal, RecycleBinJournalItem } from '@daylight/contracts';
 import type { FileStorage } from '../../infrastructure/storage/file-storage.js';
-import { JournalAlreadyExistsError, NotFoundError, UniqueConstraintError } from '../../shared/errors.js';
+import {
+  JournalAlreadyExistsError,
+  JournalRestoreConflictError,
+  NotFoundError,
+  UniqueConstraintError,
+} from '../../shared/errors.js';
 import { logger } from '../../shared/logger.js';
 import type { JournalAttachmentRepository } from '../attachment/attachment.repository.js';
 import type { JournalRepository } from './journal.repository.js';
@@ -58,6 +63,36 @@ export class JournalService {
     if (!deleted) {
       throw new NotFoundError('journal not found');
     }
+  }
+
+  async listRecycleBin(): Promise<RecycleBinJournalItem[]> {
+    const deleted = await this.repo.findDeleted();
+    const items: RecycleBinJournalItem[] = [];
+    for (const journal of deleted) {
+      const attachmentCount = await this.attachmentRepo.countByJournalId(journal.id);
+      items.push({ ...toContract(journal), attachmentCount });
+    }
+    return items;
+  }
+
+  async restore(id: string): Promise<ContractJournal> {
+    let restored: boolean;
+    try {
+      restored = await this.repo.restore(id);
+    } catch (err) {
+      if (err instanceof UniqueConstraintError) {
+        throw new JournalRestoreConflictError();
+      }
+      throw err;
+    }
+    if (!restored) {
+      throw new NotFoundError('journal not found');
+    }
+    const journal = await this.repo.findById(id);
+    if (!journal) {
+      throw new NotFoundError('journal not found');
+    }
+    return toContract(journal);
   }
 
   async hardDelete(id: string): Promise<void> {

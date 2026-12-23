@@ -5,6 +5,7 @@ import { requestId, requestLogger, notFound, errorHandler } from './middleware.j
 import { DrizzleJournalRepository } from '../modules/journal/drizzle-journal.repository.js';
 import { JournalService } from '../modules/journal/journal.service.js';
 import { createJournalRouter } from '../modules/journal/journal.routes.js';
+import { createRecycleBinRouter } from '../modules/journal/recycle-bin.routes.js';
 import { DrizzleDateMarkerRepository } from '../modules/date-marker/drizzle-date-marker.repository.js';
 import { DateMarkerService } from '../modules/date-marker/date-marker.service.js';
 import { createDateMarkerRouter } from '../modules/date-marker/date-marker.routes.js';
@@ -29,6 +30,7 @@ export function createApp(db: AppDatabase, attachmentsDir: string) {
   const attachmentStorage = new LocalFileStorage(attachmentsDir);
   const journalService = new JournalService(journalRepo, attachmentRepo, attachmentStorage);
   app.use('/api/v1/journals', createJournalRouter(journalService));
+  app.use('/api/v1/recycle-bin', createRecycleBinRouter(journalService));
 
   const dateMarkerRepo = new DrizzleDateMarkerRepository(db);
   const dateMarkerService = new DateMarkerService(dateMarkerRepo);

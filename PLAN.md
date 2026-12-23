@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 进行中，D1、D2、D3、D4、D5、D6 已完成，下一阶段 D7 待开始）
+> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 已完成（D1–D7），下一阶段 E 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -10,6 +10,19 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-23 阶段 D · D7 完成（回收站 API）
+
+- **内容**：实现回收站三个 HTTP 端点，复用 D5 已实现的 `JournalService.hardDelete`，未改动已验收的 Repository / FileStorage 接口：
+  - **错误类**（`shared/errors.ts` 新增 `JournalRestoreConflictError`）：code=`JOURNAL_RESTORE_CONFLICT`，HTTP 409。因为 `repo.restore` 在目标日期已有活跃日记时抛的是通用 `UniqueConstraintError`，由 service 层映射为约定的业务错误码。
+  - **Service 层**（`journal.service.ts` 新增 `listRecycleBin()` / `restore(id)`）：`listRecycleBin` 调 `repo.findDeleted()`（已按 `deletedAt` 倒序）并对每条调用 `attachmentRepo.countByJournalId` 拼装 `attachmentCount`；`restore` 捕获 `UniqueConstraintError` → 抛 `JournalRestoreConflictError`，`repo.restore` 返回 false（日记不存在或未被删除）→ 抛 `NotFoundError`（404），恢复成功后重新查 `findById` 返回 contract 形态。
+  - **路由层**（新建 `recycle-bin.routes.ts`，挂载于 `/api/v1/recycle-bin`）：`GET /journals` 列表、`POST /journals/:id/restore` 恢复、`DELETE /journals/:id` 彻底删除（复用 `service.hardDelete`）；路径参数均经 `parseOrThrow(IdSchema)` 校验（非法 UUID → 400）；响应 `ok(...)` 与现有路由一致。
+- **测试**：`journal.service.test.ts` 新增 6 个用例（文件内由 16 增至 22）：回收站为空；列表仅含已删除日记、附件计数正确、按删除时间倒序；恢复后回到活跃查询并移出回收站；目标日期冲突抛 `JournalRestoreConflictError` 且不覆盖现有日记；恢复不存在 / 活跃日记抛 `NotFoundError`。
+- **验证结果**：三个工作区 `type-check` 通过；`npm test` 共 **101 个测试（8 个文件）全部通过**（较 D6 的 95 新增 6）；`npm run build`（server + web）通过。
+- **HTTP 实测**（临时数据目录 + 端口 4011 启动服务，`curl.exe` 验证 32 项断言，全部通过）：创建日记→上传附件→软删除；回收站列表返回 1 条且 `attachmentCount=1`、`deletedAt` 非空；恢复成功后 `deletedAt` 归零、回收站为空；同日再建 J2 后恢复 J1 → 409 且 `error.code=JOURNAL_RESTORE_CONFLICT`，J1 仍在回收站、J2 仍活跃；彻底删除 J1 → 200 且附件物理文件被清理（附件目录文件数为 0）；对活跃日记 J2 彻底删除 → 404 且 J2 未被删；对合法但不存在的 UUID 恢复/彻底删除 → 404。验证后停服务、删除临时脚本与临时数据，未污染真实数据与仓库。
+- **过程修正**：首次 e2e 脚本因 PowerShell 把 JSON 内的双引号吃掉、`POST /journals` 收到非法 body 返回 500，导致后续全部级联失败；改用 `--data-binary @file` 传递 JSON body 后通过。另：原脚本用 `nonexistent` 作为「缺失 ID」，被 `IdSchema` 拦截为 400 属预期行为，改用合法 UUID 才验证到 404。
+- **遗留问题**：无。阶段 D 全部完成。
+- **下一步**：阶段 E 前端基础设施（三栏布局骨架 / design tokens / API client / 状态管理 / 基础组件）。
 
 ### 2026-12-22 阶段 D · D6 完成（附件访问端点）
 
@@ -358,7 +371,7 @@ A 工程初始化
 
 ---
 
-### 阶段 D：后端 API
+### 阶段 D：后端 API ✅ 已完成
 
 **目标：** 实现 Journal / DateMarker / Attachment 的 HTTP API，包含业务规则与附件生命周期管理。对应 `PRD §3`、`TECH_DESIGN §8/§9`。
 
@@ -410,11 +423,11 @@ A 工程初始化
 
 - **涉及范围：** `GET /api/v1/recycle-bin/journals`（列表，含附件数量，按删除时间倒序）、`POST /api/v1/recycle-bin/journals/:id/restore`（恢复到原日期，冲突返回 `JOURNAL_RESTORE_CONFLICT`）、`DELETE /api/v1/recycle-bin/journals/:id`（彻底删除，清理附件）；service 层处理恢复冲突判定与彻底删除的附件清理（`TECH_DESIGN §8.2 / §9.3`、`PRD §3.2.5`）。
 - **验收标准：**
-  - [ ] 回收站列表仅返回 `deleted_at` 非空的日记，按删除时间倒序。
-  - [ ] 恢复成功后日记回到原日期，普通查询与日历标记重新可见。
-  - [ ] 目标日期已有正常日记时恢复返回 `JOURNAL_RESTORE_CONFLICT`，不覆盖、不合并现有数据。
-  - [ ] 彻底删除后记录与附件物理文件均被清理，回收站列表不再包含。
-  - [ ] 业务规则在 service 层单测覆盖。
+  - [x] 回收站列表仅返回 `deleted_at` 非空的日记，按删除时间倒序。
+  - [x] 恢复成功后日记回到原日期，普通查询与日历标记重新可见。
+  - [x] 目标日期已有正常日记时恢复返回 `JOURNAL_RESTORE_CONFLICT`，不覆盖、不合并现有数据。
+  - [x] 彻底删除后记录与附件物理文件均被清理，回收站列表不再包含。
+  - [x] 业务规则在 service 层单测覆盖。
 
 ---
 

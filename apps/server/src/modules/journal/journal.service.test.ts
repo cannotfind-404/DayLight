@@ -7,7 +7,11 @@ import { DrizzleJournalAttachmentRepository } from '../attachment/drizzle-attach
 import { JournalService } from './journal.service.js';
 import { LocalFileStorage } from '../../infrastructure/storage/local-file-storage.js';
 import type { FileStorage } from '../../infrastructure/storage/file-storage.js';
-import { JournalAlreadyExistsError, NotFoundError } from '../../shared/errors.js';
+import {
+  JournalAlreadyExistsError,
+  JournalRestoreConflictError,
+  NotFoundError,
+} from '../../shared/errors.js';
 import { logger } from '../../shared/logger.js';
 import { TestDatabase } from '../../test/test-db.js';
 
@@ -244,5 +248,59 @@ describe('JournalService', () => {
 
     await expect(failingService.hardDelete(journal.id)).rejects.toThrow('simulated db failure');
     expect(await journalRepo.findByIdIncludingDeleted(journal.id)).not.toBeNull();
+  });
+
+  it('listRecycleBin is empty when no journals are deleted', async () => {
+    await service.create({ date: '2026-10-01', content: 'active' });
+    expect(await service.listRecycleBin()).toHaveLength(0);
+  });
+
+  it('listRecycleBin returns only deleted journals with attachment counts, ordered by deletion time desc', async () => {
+    const older = await service.create({ date: '2026-10-02', content: 'older' });
+    await addAttachment(older.id);
+    await service.softDelete(older.id);
+    await new Promise((r) => setTimeout(r, 5));
+
+    const newer = await service.create({ date: '2026-10-03', content: 'newer' });
+    await addAttachment(newer.id);
+    await addAttachment(newer.id);
+    await service.softDelete(newer.id);
+
+    const items = await service.listRecycleBin();
+    expect(items).toHaveLength(2);
+    expect(items.map((i) => i.id)).toEqual([newer.id, older.id]);
+    expect(items[0]).toMatchObject({ id: newer.id, attachmentCount: 2, deletedAt: expect.any(String) });
+    expect(items[1]).toMatchObject({ id: older.id, attachmentCount: 1 });
+  });
+
+  it('restore brings a deleted journal back into active queries and out of the recycle bin', async () => {
+    const journal = await service.create({ date: '2026-10-04', content: 'to-restore' });
+    await addAttachment(journal.id);
+    await service.softDelete(journal.id);
+    expect(await service.getByDate('2026-10-04')).toBeNull();
+
+    const restored = await service.restore(journal.id);
+    expect(restored.deletedAt).toBeNull();
+    expect((await service.getByDate('2026-10-04'))?.id).toBe(journal.id);
+    expect((await service.listRecycleBin()).map((i) => i.id)).not.toContain(journal.id);
+  });
+
+  it('restore throws JournalRestoreConflictError when the target date already has an active journal', async () => {
+    const original = await service.create({ date: '2026-10-05', content: 'original' });
+    await service.softDelete(original.id);
+    const current = await service.create({ date: '2026-10-05', content: 'current' });
+
+    await expect(service.restore(original.id)).rejects.toBeInstanceOf(JournalRestoreConflictError);
+    expect((await service.getByDate('2026-10-05'))?.id).toBe(current.id);
+    expect((await service.listRecycleBin()).map((i) => i.id)).toContain(original.id);
+  });
+
+  it('restore throws NotFoundError when the journal does not exist', async () => {
+    await expect(service.restore('missing')).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('restore throws NotFoundError for an active (non-deleted) journal', async () => {
+    const journal = await service.create({ date: '2026-10-06', content: 'active' });
+    await expect(service.restore(journal.id)).rejects.toBeInstanceOf(NotFoundError);
   });
 });

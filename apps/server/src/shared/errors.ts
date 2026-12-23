@@ -62,6 +62,13 @@ export class JournalAlreadyExistsError extends AppError {
   }
 }
 
+export class JournalRestoreConflictError extends AppError {
+  constructor(message = 'cannot restore: an active journal already exists for this date') {
+    super(ErrorCode.JOURNAL_RESTORE_CONFLICT, message, 409);
+    this.name = 'JournalRestoreConflictError';
+  }
+}
+
 export class InternalError extends AppError {
   constructor(message: string) {
     super(ErrorCode.INTERNAL_ERROR, message, 500);
