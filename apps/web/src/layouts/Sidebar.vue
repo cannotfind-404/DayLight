@@ -6,6 +6,9 @@ import { Calendar, Settings, Sun, Trash2 } from 'lucide-vue-next';
 import { CONTRACTS_VERSION } from '@daylight/contracts';
 import { http } from '@/api/client';
 
+// 窄屏（≤900px）紧凑模式：仅显示图标，隐藏文字，由 AppShell 传入。
+defineProps<{ compact?: boolean }>();
+
 type HealthState = 'checking' | 'ok' | 'unreachable';
 
 const route = useRoute();
@@ -23,7 +26,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <aside class="sidebar">
+  <aside class="sidebar" :class="{ compact }">
     <div class="brand">
       <span class="brand-mark"><Sun :size="16" /></span>
       <span>Daylight</span>
@@ -134,5 +137,33 @@ onMounted(async () => {
 }
 .health-dot.unreachable {
   background: var(--color-danger);
+}
+
+/* 窄屏紧凑模式：隐藏文字，仅保留图标，导航项居中 */
+.sidebar.compact {
+  padding: var(--sp-lg) var(--sp-xs);
+  align-items: center;
+  gap: var(--sp-2xl);
+}
+.sidebar.compact .brand-mark {
+  width: 32px;
+  height: 32px;
+}
+.sidebar.compact .brand span:not(.brand-mark),
+.sidebar.compact .nav-item span {
+  display: none;
+}
+.sidebar.compact .nav {
+  width: 100%;
+  align-items: center;
+}
+.sidebar.compact .nav-item {
+  justify-content: center;
+  padding: var(--sp-sm);
+}
+.sidebar.compact .version {
+  font-size: 0;
+  flex-direction: column;
+  gap: var(--sp-xs);
 }
 </style>

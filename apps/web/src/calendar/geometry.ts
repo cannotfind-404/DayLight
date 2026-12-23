@@ -158,6 +158,25 @@ export function zoomPanToAnchor(args: {
   };
 }
 
+/**
+ * 两个触点的中点（同一坐标系即可），用于双指捏合缩放的锚点。
+ * 传入视口相对坐标时，返回值即相对视口的锚点，可直接交给 zoomAt。
+ */
+export function touchMidpoint(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): { x: number; y: number } {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+/** 两个触点之间的欧氏距离，用于双指捏合的缩放因子（当前距离 / 上一帧距离）。 */
+export function touchDistance(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 /** 将几何常量注入为 :root CSS 变量，供组件样式引用。 */
 export function injectGeometryCssVars(): void {
   if (typeof document === 'undefined') return;

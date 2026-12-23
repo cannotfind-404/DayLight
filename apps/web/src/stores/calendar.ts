@@ -33,6 +33,9 @@ export const useCalendarStore = defineStore('calendar', () => {
   const panY = ref(0);
   const scale = ref(1);
   const selectedDate = ref<string | null>(null);
+  // 用户点选序号：仅当用户主动点击日期格时递增，用于窄屏下打开日记浮层。
+  // 与 selectedDate 分离，避免「重复点击已选中日期」时值不变、watch 无法触发的问题。
+  const selectionSeq = ref(0);
 
   // 视口尺寸由画布组件在挂载 / resize 时回写
   const viewportW = ref(0);
@@ -110,6 +113,11 @@ export const useCalendarStore = defineStore('calendar', () => {
   // —— 选择 ——
   function selectDate(date: string) {
     selectedDate.value = date;
+  }
+  // 用户点击日期格专用：选中日期并递增点选序号（供窄屏打开日记浮层使用）。
+  function selectDateFromGrid(date: string) {
+    selectedDate.value = date;
+    selectionSeq.value++;
   }
   function clearSelection() {
     selectedDate.value = null;
@@ -325,6 +333,8 @@ export const useCalendarStore = defineStore('calendar', () => {
     centerYear,
     setViewport,
     selectDate,
+    selectDateFromGrid,
+    selectionSeq,
     clearSelection,
     zoomAt,
     setScale,

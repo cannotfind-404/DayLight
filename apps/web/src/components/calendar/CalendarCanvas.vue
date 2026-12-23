@@ -4,7 +4,7 @@
 // Vue keyed v-for 自动回收远离视口的节点 → DOM 数量有上界。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useCalendarStore } from '@/stores/calendar';
-import { yearTop } from '@/calendar/geometry';
+import { touchDistance, touchMidpoint, yearTop } from '@/calendar/geometry';
 import { todayStr } from '@/calendar/dates';
 import YearBlock from './YearBlock.vue';
 
@@ -65,6 +65,7 @@ function onWheel(e: WheelEvent) {
 }
 
 function onMouseDown(e: MouseEvent) {
+  if (Date.now() < suppressMouseUntil) return;
   if (e.button !== 0) return;
   markInteracting();
   dragging = true;
@@ -89,6 +90,109 @@ function onMouseUp() {
   window.removeEventListener('mouseup', onMouseUp);
 }
 
+// —— 触摸手势（触摸屏单指平移 / 双指捏合缩放）——
+// tap（单指无位移）不 preventDefault，让 click 自然派发以保留日期点选；
+// 单指位移超过阈值才进入平移；双指一旦出现立即接管并阻止浏览器默认手势。
+// suppressMouseUntil：触屏会话期间忽略由 touch 合成的 mouse 事件，避免与鼠标拖拽重复处理。
+const TAP_SLOP = 6;
+let suppressMouseUntil = 0;
+let touchDragging = false;
+let touchStartX = 0;
+let touchStartY = 0;
+let touchLastX = 0;
+let touchLastY = 0;
+let pinching = false;
+let pinchLastDistance = 0;
+let pinchLastMid = { x: 0, y: 0 };
+
+function touchPoint(e: TouchEvent, idx: number): { x: number; y: number } {
+  const t = e.touches[idx];
+  const rect = viewportEl.value?.getBoundingClientRect();
+  return { x: t.clientX - (rect?.left ?? 0), y: t.clientY - (rect?.top ?? 0) };
+}
+
+function onTouchStart(e: TouchEvent) {
+  suppressMouseUntil = Number.MAX_SAFE_INTEGER;
+  markInteracting();
+  if (e.touches.length >= 2) {
+    e.preventDefault();
+    store.cancelTween();
+    touchDragging = false;
+    pinching = true;
+    const a = touchPoint(e, 0);
+    const b = touchPoint(e, 1);
+    pinchLastDistance = touchDistance(a, b);
+    pinchLastMid = touchMidpoint(a, b);
+  } else {
+    const p = touchPoint(e, 0);
+    touchStartX = p.x;
+    touchStartY = p.y;
+    touchLastX = p.x;
+    touchLastY = p.y;
+    touchDragging = false;
+    pinching = false;
+  }
+}
+
+function onTouchMove(e: TouchEvent) {
+  if (pinching && e.touches.length >= 2) {
+    e.preventDefault();
+    markInteracting();
+    const a = touchPoint(e, 0);
+    const b = touchPoint(e, 1);
+    const dist = touchDistance(a, b);
+    const mid = touchMidpoint(a, b);
+    if (pinchLastDistance > 0 && dist > 0) {
+      store.zoomAt(mid.x, mid.y, dist / pinchLastDistance);
+    }
+    store.panBy(mid.x - pinchLastMid.x, mid.y - pinchLastMid.y);
+    pinchLastDistance = dist;
+    pinchLastMid = mid;
+    return;
+  }
+
+  if (e.touches.length === 1 && !pinching) {
+    const p = touchPoint(e, 0);
+    if (!touchDragging) {
+      if (Math.hypot(p.x - touchStartX, p.y - touchStartY) < TAP_SLOP) return;
+      touchDragging = true;
+      store.cancelTween();
+      touchLastX = p.x;
+      touchLastY = p.y;
+      return;
+    }
+    e.preventDefault();
+    markInteracting();
+    store.panBy(p.x - touchLastX, p.y - touchLastY);
+    touchLastX = p.x;
+    touchLastY = p.y;
+  }
+}
+
+function onTouchEnd(e: TouchEvent) {
+  if (e.touches.length === 0) {
+    pinching = false;
+    touchDragging = false;
+    // 触屏会话结束：留 50ms 窗口忽略 tap 合成的 mouse 事件，之后恢复鼠标交互
+    suppressMouseUntil = Date.now() + 50;
+  } else if (e.touches.length === 1) {
+    // 从双指回落单指：重置单指基准，避免画布跳变
+    pinching = false;
+    touchDragging = false;
+    const p = touchPoint(e, 0);
+    touchStartX = p.x;
+    touchStartY = p.y;
+    touchLastX = p.x;
+    touchLastY = p.y;
+  }
+}
+
+function onTouchCancel() {
+  pinching = false;
+  touchDragging = false;
+  suppressMouseUntil = Date.now() + 50;
+}
+
 onMounted(() => {
   measure();
   store.initToToday();
@@ -105,6 +209,10 @@ onMounted(() => {
   }
   viewportEl.value?.addEventListener('wheel', onWheel, { passive: false });
   viewportEl.value?.addEventListener('mousedown', onMouseDown);
+  viewportEl.value?.addEventListener('touchstart', onTouchStart, { passive: false });
+  viewportEl.value?.addEventListener('touchmove', onTouchMove, { passive: false });
+  viewportEl.value?.addEventListener('touchend', onTouchEnd);
+  viewportEl.value?.addEventListener('touchcancel', onTouchCancel);
 });
 
 onBeforeUnmount(() => {
@@ -114,6 +222,10 @@ onBeforeUnmount(() => {
   if (viewportEl.value) {
     viewportEl.value.removeEventListener('wheel', onWheel);
     viewportEl.value.removeEventListener('mousedown', onMouseDown);
+    viewportEl.value.removeEventListener('touchstart', onTouchStart);
+    viewportEl.value.removeEventListener('touchmove', onTouchMove);
+    viewportEl.value.removeEventListener('touchend', onTouchEnd);
+    viewportEl.value.removeEventListener('touchcancel', onTouchCancel);
   }
   window.removeEventListener('mousemove', onMouseMove);
   window.removeEventListener('mouseup', onMouseUp);
@@ -133,7 +245,7 @@ onBeforeUnmount(() => {
         :date-markers="store.dateMarkers"
         :style="{ top: yearTop(year) + 'px' }"
         class="year-block-positioned"
-        @select="store.selectDate"
+        @select="store.selectDateFromGrid"
       />
     </div>
   </div>
@@ -146,6 +258,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: var(--color-bg);
   cursor: grab;
+  touch-action: none;
 }
 .cal-viewport:active {
   cursor: grabbing;

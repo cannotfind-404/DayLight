@@ -22,6 +22,8 @@ import {
   canvasYToYear,
   dateCellCenterCanvas,
   renderYearRange,
+  touchDistance,
+  touchMidpoint,
   viewportCenterYear,
   zoomPanToAnchor,
   yearCenterCanvasY,
@@ -219,5 +221,21 @@ describe('zoomPanToAnchor', () => {
     });
     expect(p.panX).toBeCloseTo(7, 10);
     expect(p.panY).toBeCloseTo(-3, 10);
+  });
+});
+
+describe('touchMidpoint / touchDistance (pinch geometry)', () => {
+  it('midpoint averages both touch points', () => {
+    expect(touchMidpoint({ x: 0, y: 0 }, { x: 100, y: 50 })).toEqual({ x: 50, y: 25 });
+    expect(touchMidpoint({ x: -20, y: 10 }, { x: 20, y: 30 })).toEqual({ x: 0, y: 20 });
+  });
+
+  it('distance is the euclidean distance', () => {
+    expect(touchDistance({ x: 0, y: 0 }, { x: 3, y: 4 })).toBe(5);
+    expect(touchDistance({ x: 10, y: 10 }, { x: 13, y: 14 })).toBe(5);
+  });
+
+  it('distance is zero for coincident points (guards pinch division by zero)', () => {
+    expect(touchDistance({ x: 7, y: 7 }, { x: 7, y: 7 })).toBe(0);
   });
 });

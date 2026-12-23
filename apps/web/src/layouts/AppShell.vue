@@ -2,10 +2,12 @@
 // 应用外壳：三栏布局（侧栏 + 主内容区 + 日记区），跨路由持久存在，保证状态不丢失。
 // H2：左右两侧宽度可拖拽调整；宽度仅本会话有效，刷新后回到默认值。
 // 回收站路由下隐藏右侧日记区（及其分隔条），让列表占满主区域。
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { X } from 'lucide-vue-next';
 import Sidebar from '@/layouts/Sidebar.vue';
 import JournalPanel from '@/components/journal/JournalPanel.vue';
+import { useCalendarStore } from '@/stores/calendar';
 
 const route = useRoute();
 const showJournal = computed(() => !route.path.startsWith('/recycle-bin'));
@@ -17,6 +19,10 @@ const SIDEBAR_MAX = 320;
 const JOURNAL_DEFAULT = 380;
 const JOURNAL_MIN = 280;
 const JOURNAL_MAX = 560;
+
+// 窄屏断点（px）与紧凑侧栏宽度：≤900px 时侧栏收缩为图标导航、日记区改为浮层。
+const NARROW_BP = 900;
+const SIDEBAR_COMPACT_WIDTH = 64;
 
 const sidebarWidth = ref(SIDEBAR_DEFAULT);
 const journalWidth = ref(JOURNAL_DEFAULT);
@@ -52,18 +58,48 @@ function startDrag(side: 'left' | 'right', e: MouseEvent) {
   window.addEventListener('mouseup', onUp);
 }
 
-// grid 列模板：侧栏 | 主区自适应 | 日记区；回收站路由隐藏日记区。
-const gridTemplate = computed(() =>
-  showJournal.value
-    ? `${sidebarWidth.value}px 1fr ${journalWidth.value}px`
-    : `${sidebarWidth.value}px 1fr`,
+// grid 列模板：侧栏 | 主区自适应 | 日记区；回收站路由隐藏日记区；
+// 窄屏下日记区为浮层、不占 grid 列，固定为「紧凑侧栏 + 主区」两列。
+const isNarrow = ref(false);
+// 窄屏日记浮层开合：默认收起；用户点击日历日期（selectionSeq 变化）时打开。
+const journalOpen = ref(false);
+let narrowMql: MediaQueryList | null = null;
+
+function onNarrowChange(e: MediaQueryListEvent) {
+  isNarrow.value = e.matches;
+  if (!e.matches) journalOpen.value = false; // 回到宽屏，复位浮层状态
+}
+
+onMounted(() => {
+  narrowMql = window.matchMedia(`(max-width: ${NARROW_BP}px)`);
+  isNarrow.value = narrowMql.matches;
+  narrowMql.addEventListener('change', onNarrowChange);
+});
+onBeforeUnmount(() => {
+  narrowMql?.removeEventListener('change', onNarrowChange);
+});
+
+const calendar = useCalendarStore();
+watch(
+  () => calendar.selectionSeq,
+  () => {
+    if (isNarrow.value) journalOpen.value = true;
+  },
 );
+
+const gridTemplate = computed(() => {
+  if (isNarrow.value) return `${SIDEBAR_COMPACT_WIDTH}px 1fr`;
+  return showJournal.value
+    ? `${sidebarWidth.value}px 1fr ${journalWidth.value}px`
+    : `${sidebarWidth.value}px 1fr`;
+});
 </script>
 
 <template>
   <div class="app-shell" :class="{ 'no-journal': !showJournal }" :style="{ gridTemplateColumns: gridTemplate }">
-    <Sidebar />
+    <Sidebar :compact="isNarrow" />
     <div
+      v-if="!isNarrow"
       class="divider divider-left"
       role="separator"
       aria-orientation="vertical"
@@ -76,6 +112,7 @@ const gridTemplate = computed(() =>
     </main>
     <template v-if="showJournal">
       <div
+        v-if="!isNarrow"
         class="divider divider-right"
         role="separator"
         aria-orientation="vertical"
@@ -83,10 +120,28 @@ const gridTemplate = computed(() =>
         :style="{ right: journalWidth + 'px' }"
         @mousedown="startDrag('right', $event)"
       />
-      <aside class="journal-area" aria-label="日记编辑区">
+      <aside
+        class="journal-area"
+        :class="{ 'journal-overlay': isNarrow, 'is-open': !isNarrow || journalOpen }"
+        aria-label="日记编辑区"
+      >
+        <button
+          v-if="isNarrow"
+          class="journal-close"
+          aria-label="关闭日记"
+          @click="journalOpen = false"
+        >
+          <X :size="18" />
+        </button>
         <JournalPanel />
       </aside>
     </template>
+    <div
+      v-if="isNarrow && journalOpen && showJournal"
+      class="journal-backdrop"
+      aria-hidden="true"
+      @click="journalOpen = false"
+    ></div>
   </div>
 </template>
 
@@ -139,6 +194,47 @@ const gridTemplate = computed(() =>
 }
 .divider-right {
   transform: translateX(50%);
+}
+/* 窄屏：日记区改为右侧浮层 + 半透明遮罩 */
+.journal-overlay {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(380px, 85vw);
+  z-index: 40;
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.18);
+  transform: translateX(100%);
+  transition: transform 0.22s ease;
+}
+.journal-overlay.is-open {
+  transform: translateX(0);
+}
+.journal-close {
+  position: absolute;
+  top: var(--sp-sm);
+  right: var(--sp-sm);
+  z-index: 41;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.journal-close:hover {
+  background: var(--color-surface-secondary);
+  color: var(--color-text);
+}
+.journal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.32);
+  z-index: 39;
 }
 </style>
 
