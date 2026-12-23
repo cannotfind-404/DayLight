@@ -16,12 +16,12 @@
   --color-danger-soft-border: #E0C4BF;
   --color-overlay: rgba(41, 40, 36, 0.35);
 
-  /* 标记色 —— 低饱和，仅用于小面积日期标记（UI_DESIGN §2.3） */
-  --mark-terracotta: #C49A78;
-  --mark-sage: #A8B49D;
-  --mark-blue: #9EB3C5;
-  --mark-rose: #D9A5A0;
-  --mark-lavender: #B6A9C9;
+  /* 标记色 —— 马卡龙色系，柔和粉彩，用于日期格荧光笔背景（UI_DESIGN §2.3） */
+  --mark-terracotta: #F0B8A8;
+  --mark-sage: #B8D4BE;
+  --mark-blue: #A9C4D8;
+  --mark-rose: #EFB8BC;
+  --mark-lavender: #C2B5D8;
 
   /* 字体 */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",

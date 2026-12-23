@@ -102,6 +102,20 @@ describe('JournalService', () => {
     expect(await service.getByDate('2026-01-01')).toBeNull();
   });
 
+  it('listExistingDates returns active journal dates filtered by range and excludes deleted', async () => {
+    const kept = await service.create({ date: '2026-11-01', content: 'a' });
+    await service.create({ date: '2026-11-15', content: 'b' });
+    await service.create({ date: '2026-12-01', content: 'c' });
+
+    expect(await service.listExistingDates('2026-11-01', '2026-11-30')).toEqual([
+      '2026-11-01',
+      '2026-11-15',
+    ]);
+
+    await service.softDelete(kept.id);
+    expect(await service.listExistingDates('2026-11-01', '2026-11-30')).toEqual(['2026-11-15']);
+  });
+
   it('create rejects a duplicate date with JOURNAL_ALREADY_EXISTS', async () => {
     await service.create({ date: '2026-06-01', content: 'first' });
     await expect(service.create({ date: '2026-06-01', content: 'second' })).rejects.toBeInstanceOf(

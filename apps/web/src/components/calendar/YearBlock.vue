@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // 年份块：某年的完整 12 个月（4 行 × 3 列），尺寸固定为几何常量。
 import MonthCard from './MonthCard.vue';
+import type { MarkerColor } from '@daylight/contracts';
 
 defineProps<{
   year: number;
   selectedDate: string | null;
   today: string;
+  journalDates: Set<string>;
+  dateMarkers: Map<string, MarkerColor>;
 }>();
 
 const emit = defineEmits<{ select: [date: string] }>();
@@ -24,6 +27,8 @@ const months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
         :month="m"
         :selected-date="selectedDate"
         :today="today"
+        :journal-dates="journalDates"
+        :date-markers="dateMarkers"
         @select="emit('select', $event)"
       />
     </div>

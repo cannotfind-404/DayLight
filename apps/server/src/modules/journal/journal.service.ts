@@ -11,6 +11,9 @@ import type { JournalAttachmentRepository } from '../attachment/attachment.repos
 import type { JournalRepository } from './journal.repository.js';
 import type { Journal as DomainJournal } from './types.js';
 
+const DEFAULT_FROM = '0000-01-01';
+const DEFAULT_TO = '9999-12-31';
+
 function toContract(j: DomainJournal): ContractJournal {
   return {
     id: j.id,
@@ -32,6 +35,13 @@ export class JournalService {
   async getByDate(date: string): Promise<ContractJournal | null> {
     const journal = await this.repo.findByDate(date);
     return journal ? toContract(journal) : null;
+  }
+
+  // 返回指定日期范围内存在正常日记的日期列表（升序），用于日历日记存在标记
+  async listExistingDates(from?: string, to?: string): Promise<string[]> {
+    const start = from ?? DEFAULT_FROM;
+    const end = to ?? DEFAULT_TO;
+    return this.repo.findExistingDates(start, end);
   }
 
   async create(input: { date: string; content: string }): Promise<ContractJournal> {

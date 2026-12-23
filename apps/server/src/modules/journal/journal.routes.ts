@@ -5,12 +5,23 @@ import {
   UpdateJournalRequestSchema,
   DateStringSchema,
   IdSchema,
+  JournalDatesQuerySchema,
 } from '@daylight/contracts';
 import { parseOrThrow } from '../../shared/errors.js';
 import type { JournalService } from './journal.service.js';
 
 export function createJournalRouter(service: JournalService): Router {
   const router = Router();
+
+  router.get('/dates', async (req, res, next) => {
+    try {
+      const query = parseOrThrow(JournalDatesQuerySchema, req.query);
+      const dates = await service.listExistingDates(query.from, query.to);
+      res.json(ok(dates));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.get('/:date', async (req, res, next) => {
     try {

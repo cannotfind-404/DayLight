@@ -19,12 +19,14 @@ export {
   UpdateJournalRequestSchema,
   JournalSchema,
   RecycleBinJournalItemSchema,
+  JournalDatesQuerySchema,
 } from './journal.js';
 export type {
   CreateJournalRequest,
   UpdateJournalRequest,
   Journal,
   RecycleBinJournalItem,
+  JournalDatesQuery,
 } from './journal.js';
 
 export {

@@ -1,7 +1,7 @@
 // 日历 UI 状态：仅管理前端展示状态（不入库）。服务器数据始终以 API 返回结果为准。
 // 模型：纵向连续多年画布，年块绝对定位，panX/panY/scale 描述视口；renderYears 由视口反推。
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   MAX_SCALE,
   MIN_SCALE,
@@ -12,6 +12,9 @@ import {
   YEAR_BLOCK_WIDTH,
 } from '@/calendar/geometry';
 import { todayStr } from '@/calendar/dates';
+import { listJournalDates } from '@/api/journal';
+import { listDateMarkers } from '@/api/date-marker';
+import type { MarkerColor } from '@daylight/contracts';
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -33,6 +36,15 @@ export const useCalendarStore = defineStore('calendar', () => {
   const viewportH = ref(0);
 
   let tweenRaf = 0;
+
+  // —— 标记数据（仅显示层；添加/修改/删除操作入口在阶段 G6）——
+  const journalDates = ref<Set<string>>(new Set()); // 存在正常日记的日期集合
+  const dateMarkers = ref<Map<string, MarkerColor>>(new Map()); // 手动颜色标记 date -> color
+
+  // 已加载的标记数据范围（日期字符串字典序 == 时间序，可安全比较）
+  let loadedFrom: string | null = null;
+  let loadedTo: string | null = null;
+  let loadSeq = 0;
 
   // —— 派生 ——
   const renderYears = computed<number[]>(() => {
@@ -182,11 +194,47 @@ export const useCalendarStore = defineStore('calendar', () => {
     scale.value = 1;
   }
 
+  // —— 标记加载：按渲染窗口覆盖的年份范围请求，范围只扩不减，已覆盖则跳过 ——
+  async function loadMarkers(): Promise<void> {
+    const years = renderYears.value;
+    if (years.length === 0) return;
+    const from = `${years[0]}-01-01`;
+    const to = `${years[years.length - 1]}-12-31`;
+
+    if (loadedFrom !== null && loadedTo !== null && from >= loadedFrom && to <= loadedTo) {
+      return; // 当前窗口已被已加载范围覆盖，无需重复请求
+    }
+
+    const nextFrom = loadedFrom !== null && loadedFrom < from ? loadedFrom : from;
+    const nextTo = loadedTo !== null && loadedTo > to ? loadedTo : to;
+
+    const seq = ++loadSeq;
+    const [journals, markers] = await Promise.all([
+      listJournalDates(nextFrom, nextTo),
+      listDateMarkers(nextFrom, nextTo),
+    ]);
+    if (seq !== loadSeq) return; // 已有更新的请求，丢弃过期响应
+
+    journalDates.value = new Set(journals);
+    const map = new Map<string, MarkerColor>();
+    for (const m of markers) map.set(m.date, m.color);
+    dateMarkers.value = map;
+    loadedFrom = nextFrom;
+    loadedTo = nextTo;
+  }
+
+  // 渲染窗口变化时按需加载标记（内部判断是否已覆盖，不会频繁发请求）
+  watch(renderYears, () => {
+    void loadMarkers();
+  });
+
   return {
     panX,
     panY,
     scale,
     selectedDate,
+    journalDates,
+    dateMarkers,
     viewportW,
     viewportH,
     renderYears,
