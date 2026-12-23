@@ -12,8 +12,23 @@ const store = useCalendarStore();
 const viewportEl = ref<HTMLElement | null>(null);
 const today = todayStr();
 
+// 「交互中」状态：拖拽/滚轮/resize 期间保持 will-change 以保流畅，
+// 静止后移除，让浏览器按当前 scale 重新栅格化文字（修复放大后文字模糊）。
+const interacting = ref(false);
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function markInteracting() {
+  interacting.value = true;
+  if (settleTimer !== null) clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => {
+    interacting.value = false;
+    settleTimer = null;
+  }, 150);
+}
+
 const canvasStyle = computed(() => ({
   transform: `translate(${store.panX}px, ${store.panY}px) scale(${store.scale})`,
+  willChange: interacting.value ? 'transform' : 'auto',
 }));
 
 let ro: ResizeObserver | null = null;
@@ -29,6 +44,7 @@ function measure() {
 }
 
 function onWheel(e: WheelEvent) {
+  markInteracting();
   const el = viewportEl.value;
   if (!el) return;
   const rect = el.getBoundingClientRect();
@@ -50,6 +66,7 @@ function onWheel(e: WheelEvent) {
 
 function onMouseDown(e: MouseEvent) {
   if (e.button !== 0) return;
+  markInteracting();
   dragging = true;
   lastX = e.clientX;
   lastY = e.clientY;
@@ -59,6 +76,7 @@ function onMouseDown(e: MouseEvent) {
 }
 function onMouseMove(e: MouseEvent) {
   if (!dragging) return;
+  markInteracting();
   const dx = e.clientX - lastX;
   const dy = e.clientY - lastY;
   lastX = e.clientX;
@@ -79,7 +97,10 @@ onMounted(() => {
   store.setScale(store.fitScale());
   store.centerDateOnScreen(today, false);
   if (viewportEl.value && typeof ResizeObserver !== 'undefined') {
-    ro = new ResizeObserver(() => measure());
+    ro = new ResizeObserver(() => {
+      markInteracting();
+      measure();
+    });
     ro.observe(viewportEl.value);
   }
   viewportEl.value?.addEventListener('wheel', onWheel, { passive: false });
@@ -89,6 +110,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   ro?.disconnect();
   store.cancelTween();
+  if (settleTimer !== null) clearTimeout(settleTimer);
   if (viewportEl.value) {
     viewportEl.value.removeEventListener('wheel', onWheel);
     viewportEl.value.removeEventListener('mousedown', onMouseDown);
@@ -133,7 +155,6 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  will-change: transform;
 }
 .year-block-positioned {
   position: absolute;
