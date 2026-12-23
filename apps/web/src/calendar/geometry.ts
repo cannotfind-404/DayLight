@@ -66,6 +66,42 @@ export function yearCenterCanvasY(year: number): number {
   return yearTop(year) + YEAR_BLOCK_HEIGHT / 2;
 }
 
+/**
+ * 月卡内「日期网格」左上角相对月卡左上角的偏移（px，scale=1）。
+ * 与 MonthCard.vue 样式锁定一致：
+ *   Y = padding(16) + border(1) + 月标题(18) + 月标题下边距(12) + 星期行(19) + 星期行下边距(8) = 74
+ *   X = padding(16) + border(1) = 17
+ */
+export const MONTH_DAYS_GRID_OFFSET_Y = 16 + 1 + 18 + 12 + 19 + 8; // 74
+export const MONTH_DAYS_GRID_OFFSET_X = 16 + 1; // 17
+
+/**
+ * 某月某日的日期格中心在画布（scale=1）中的坐标。
+ * 月卡位于年块内 4×3 网格（monthRow/ monthCol）；日格位于月卡内 6×7 网格（row/col）。
+ * 用于「回到今天」时把视口精确居中到今天的日期格，而非年块中心。
+ */
+export function dateCellCenterCanvas(
+  year: number,
+  month: number, // 1-12
+  day: number,
+): { x: number; y: number } {
+  const firstWd = new Date(year, month - 1, 1).getDay(); // 0=周日，与 dates.ts 一致
+  const cellIndex = firstWd + (day - 1); // 在 42 格中的下标（含前置填充）
+  const row = Math.floor(cellIndex / 7);
+  const col = cellIndex % 7;
+
+  const monthRow = Math.floor((month - 1) / 3); // 0-3
+  const monthCol = (month - 1) % 3; // 0-2
+
+  const gridTop = yearTop(year) + YEAR_TITLE_HEIGHT + YEAR_TITLE_MARGIN_BOTTOM;
+  const monthCardY = gridTop + monthRow * (MONTH_CARD_HEIGHT + MONTH_GAP);
+  const monthCardX = monthCol * (MONTH_CARD_WIDTH + MONTH_GAP);
+
+  const y = monthCardY + MONTH_DAYS_GRID_OFFSET_Y + row * (DAY_CELL + DAY_GAP) + DAY_CELL / 2;
+  const x = monthCardX + MONTH_DAYS_GRID_OFFSET_X + col * (DAY_CELL + DAY_GAP) + DAY_CELL / 2;
+  return { x, y };
+}
+
 /** 画布（scale=1）Y 坐标对应的年份（取其所在年块，向下取整）。 */
 export function canvasYToYear(y: number): number {
   return Math.floor(y / YEAR_STRIDE) + BASE_YEAR;

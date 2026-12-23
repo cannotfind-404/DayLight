@@ -72,9 +72,8 @@ function onMouseUp() {
 onMounted(() => {
   measure();
   store.initToToday();
-  // 视口尺寸就绪后，把今天所在年块垂直居中（无动画），首屏即落在当下
-  const y = Number(today.slice(0, 4));
-  store.centerYearOnScreen(y, false);
+  // 视口尺寸就绪后，把今天的日期格垂直居中（无动画），首屏即落在当下
+  store.centerDateOnScreen(today, false);
   if (viewportEl.value && typeof ResizeObserver !== 'undefined') {
     ro = new ResizeObserver(() => measure());
     ro.observe(viewportEl.value);

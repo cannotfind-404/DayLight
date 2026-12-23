@@ -10,8 +10,9 @@ import {
   yearCenterCanvasY,
   yearTop,
   YEAR_BLOCK_WIDTH,
+  dateCellCenterCanvas,
 } from '@/calendar/geometry';
-import { todayStr } from '@/calendar/dates';
+import { parseDate, todayStr } from '@/calendar/dates';
 import { listJournalDates } from '@/api/journal';
 import { listDateMarkers } from '@/api/date-marker';
 import type { MarkerColor } from '@daylight/contracts';
@@ -167,6 +168,21 @@ export const useCalendarStore = defineStore('calendar', () => {
     else setPan(targetPanX, targetPanY);
   }
 
+  // 把某个日期格的中心对齐到视口中心（精确到日，而非年块中心）
+  function centerDateOnScreen(date: string, animate = true) {
+    const parsed = parseDate(date);
+    if (!parsed) return;
+    const { x, y } = dateCellCenterCanvas(parsed.y, parsed.m, parsed.d);
+    const targetPanY = viewportH.value / 2 - y * scale.value;
+    const blockW = YEAR_BLOCK_WIDTH * scale.value;
+    const targetPanX =
+      blockW <= viewportW.value
+        ? (viewportW.value - blockW) / 2
+        : clamp(viewportW.value / 2 - x * scale.value, viewportW.value - blockW, 0);
+    if (animate) tweenTo({ panX: targetPanX, panY: targetPanY });
+    else setPan(targetPanX, targetPanY);
+  }
+
   // 上/下一年：基于当前视口中心年份，定位到 ±1，不改变选中日期
   function goToPrevYear() {
     centerYearOnScreen(centerYear.value - 1);
@@ -175,12 +191,11 @@ export const useCalendarStore = defineStore('calendar', () => {
     centerYearOnScreen(centerYear.value + 1);
   }
 
-  // 回到今天：选中今天，并把今天日期格大致居中（用所在年块中心近似居中）
+  // 回到今天：选中今天，并把今天日期格精确居中到视口
   function goToToday() {
     const today = todayStr();
     selectDate(today);
-    const y = Number(today.slice(0, 4));
-    centerYearOnScreen(y);
+    centerDateOnScreen(today);
   }
 
   // 初始化：定位并选中今天（无动画）
@@ -248,6 +263,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     setPan,
     cancelTween,
     centerYearOnScreen,
+    centerDateOnScreen,
     goToPrevYear,
     goToNextYear,
     goToToday,
