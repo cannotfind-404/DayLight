@@ -47,13 +47,13 @@ const classes = computed(() => ['base-btn', `base-btn--${props.variant}`]);
 }
 .base-btn--primary {
   background: var(--color-accent);
-  color: #fff;
+  color: var(--color-on-accent);
   border-color: var(--color-accent);
 }
 .base-btn--primary:hover:not(:disabled) {
   background: var(--color-accent-hover);
   border-color: var(--color-accent-hover);
-  color: #fff;
+  color: var(--color-on-accent);
 }
 .base-btn--ghost {
   background: transparent;

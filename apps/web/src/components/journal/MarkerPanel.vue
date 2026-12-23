@@ -105,7 +105,7 @@ async function pick(sw: Swatch): Promise<void> {
 }
 .swatch.active {
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px rgba(165, 142, 118, 0.25);
+  box-shadow: var(--focus-ring);
 }
 .swatch.none {
   background: var(--color-surface);

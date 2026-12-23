@@ -363,15 +363,15 @@ onUnmounted(() => {
   height: 20px;
   border-radius: 50%;
   border: none;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  background: var(--color-scrim);
+  color: var(--color-on-accent);
   display: grid;
   place-items: center;
   cursor: pointer;
   padding: 0;
 }
 .thumb-del:hover {
-  background: rgba(0, 0, 0, 0.75);
+  background: var(--color-scrim-hover);
 }
 /* 展示态 */
 .view {

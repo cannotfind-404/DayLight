@@ -15,6 +15,9 @@
   --color-danger-soft-bg: #F5E8E6;
   --color-danger-soft-border: #E0C4BF;
   --color-overlay: rgba(41, 40, 36, 0.35);
+  --color-on-accent: #FFFFFF;
+  --color-scrim: rgba(0, 0, 0, 0.55);
+  --color-scrim-hover: rgba(0, 0, 0, 0.75);
 
   /* 标记色 —— 马卡龙色系，柔和粉彩，用于日期格荧光笔背景（UI_DESIGN §2.3） */
   --mark-terracotta: #F0B8A8;

@@ -84,7 +84,7 @@ onMounted(async () => {
   border-radius: var(--r-sm);
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--color-on-accent);
 }
 .nav {
   display: flex;
