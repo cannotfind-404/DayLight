@@ -12,7 +12,7 @@ const paths = resolvePaths(config);
 const { sqlite, db } = createDb(paths.databaseFile);
 runMigrations(db);
 
-const app = createApp(db, paths.attachmentsDir);
+const app = createApp(db, paths.attachmentsDir, paths.dataDir);
 app.listen(config.port, config.host, () => {
   logger.info('server_started', {
     host: config.host,

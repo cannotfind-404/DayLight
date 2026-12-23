@@ -1,100 +1,68 @@
 <script setup lang="ts">
-// 设置视图占位：此处预览 E5 基础组件，真实设置项将在后续阶段实现并替换。
-import { ref } from 'vue';
-import { Palette, Plus, Settings, Trash2 } from 'lucide-vue-next';
-import BaseButton from '@/components/base/BaseButton.vue';
-import BaseIconButton from '@/components/base/BaseIconButton.vue';
-import BaseInput from '@/components/base/BaseInput.vue';
-import BaseDialog from '@/components/base/BaseDialog.vue';
-import BasePopover from '@/components/base/BasePopover.vue';
+// 设置占位页（H1）：展示应用名、版本、数据目录路径；不实现具体设置功能，留待后续阶段。
+import { onMounted, ref } from 'vue';
+import { getSystemInfo } from '@/api/system';
+import { useNoticeStore } from '@/stores/notice';
+import type { SystemInfo } from '@daylight/contracts';
 
-const dialogOpen = ref(false);
-const inputValue = ref('');
+const notice = useNoticeStore();
 
-// 演示用的标记色列表，供 Popover 面板展示。
-const markerColors = [
-  { name: 'terracotta', css: 'var(--mark-terracotta)' },
-  { name: 'sage', css: 'var(--mark-sage)' },
-  { name: 'blue', css: 'var(--mark-blue)' },
-  { name: 'rose', css: 'var(--mark-rose)' },
-  { name: 'lavender', css: 'var(--mark-lavender)' },
-];
+const info = ref<SystemInfo | null>(null);
+const loading = ref(true);
+const error = ref<string | null>(null);
+
+// 加载系统信息；失败时给出兜底提示并保留重试入口。
+async function load() {
+  loading.value = true;
+  error.value = null;
+  try {
+    info.value = await getSystemInfo();
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '加载失败';
+    notice.error('设置信息加载失败');
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(() => {
+  void load();
+});
 </script>
 
 <template>
   <div class="settings">
     <header class="settings-head">
       <h2>设置</h2>
-      <p class="desc">真实设置项将在后续阶段实现。下方为 E5 基础组件预览。</p>
+      <p class="desc">具体设置项将在后续版本提供。此处先展示应用基础信息。</p>
     </header>
 
-    <section class="preview">
-      <div class="group">
-        <h3>Button</h3>
-        <div class="row">
-          <BaseButton variant="primary">主要按钮</BaseButton>
-          <BaseButton variant="secondary">次要按钮</BaseButton>
-          <BaseButton variant="ghost">文字按钮</BaseButton>
-          <BaseButton variant="danger">危险按钮</BaseButton>
-          <BaseButton disabled>禁用</BaseButton>
-        </div>
+    <section class="info-card" v-if="info">
+      <div class="info-row">
+        <span class="info-label">应用名称</span>
+        <span class="info-value">{{ info.appName }}</span>
       </div>
-
-      <div class="group">
-        <h3>IconButton</h3>
-        <div class="row">
-          <BaseIconButton label="新增"><Plus :size="16" /></BaseIconButton>
-          <BaseIconButton label="设置"><Settings :size="16" /></BaseIconButton>
-          <BaseIconButton label="删除"><Trash2 :size="16" /></BaseIconButton>
-          <BaseIconButton label="禁用" disabled><Plus :size="16" /></BaseIconButton>
-        </div>
+      <div class="info-row">
+        <span class="info-label">版本</span>
+        <span class="info-value">v{{ info.version }}</span>
       </div>
-
-      <div class="group">
-        <h3>Input</h3>
-        <div class="row">
-          <BaseInput v-model="inputValue" placeholder="输入内容…" class="input-demo" />
-          <span class="input-mirror">当前值：{{ inputValue || '（空）' }}</span>
-        </div>
-      </div>
-
-      <div class="group">
-        <h3>Dialog</h3>
-        <div class="row">
-          <BaseButton variant="primary" @click="dialogOpen = true">打开对话框</BaseButton>
-        </div>
-      </div>
-
-      <div class="group">
-        <h3>Popover</h3>
-        <div class="row">
-          <BasePopover>
-            <template #trigger>
-              <BaseButton variant="secondary">
-                <Palette :size="14" /> 颜色选择
-              </BaseButton>
-            </template>
-            <div class="color-row">
-              <span
-                v-for="c in markerColors"
-                :key="c.name"
-                class="color-dot"
-                :style="{ background: c.css }"
-                :title="c.name"
-              />
-            </div>
-          </BasePopover>
-        </div>
+      <div class="info-row">
+        <span class="info-label">数据目录</span>
+        <span class="info-value data-dir">{{ info.dataDir }}</span>
       </div>
     </section>
 
-    <BaseDialog v-model:open="dialogOpen" title="确认操作">
-      这是一个对话框示例。点击遮罩或按 Esc 可关闭，底部按钮通过 footer 插槽注入。
-      <template #footer>
-        <BaseButton variant="ghost" @click="dialogOpen = false">取消</BaseButton>
-        <BaseButton variant="primary" @click="dialogOpen = false">确认</BaseButton>
-      </template>
-    </BaseDialog>
+    <section class="info-card placeholder" v-else-if="loading">
+      <div class="info-row"><span class="info-label">加载中…</span></div>
+    </section>
+
+    <section class="info-card error" v-else>
+      <div class="info-row">
+        <span class="info-label">无法加载系统信息</span>
+      </div>
+      <p class="error-msg">{{ error }}</p>
+      <button class="retry-btn" @click="load">重试</button>
+    </section>
   </div>
 </template>
 
@@ -117,38 +85,62 @@ h2 {
   font-size: var(--text-secondary);
   color: var(--color-text-secondary);
 }
-.preview {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-xl);
+.info-card {
+  max-width: 560px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--r-md);
+  overflow: hidden;
 }
-.group h3 {
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-lg);
+  padding: var(--sp-lg) var(--sp-xl);
+  border-bottom: 1px solid var(--color-border);
+}
+.info-row:last-child {
+  border-bottom: none;
+}
+.info-label {
   font-size: var(--text-secondary);
   color: var(--color-text-muted);
-  margin-bottom: var(--sp-md);
+  flex-shrink: 0;
 }
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-sm);
-  flex-wrap: wrap;
+.info-value {
+  font-size: var(--text-secondary);
+  color: var(--color-text);
+  text-align: right;
+  word-break: break-all;
 }
-.input-demo {
-  max-width: 240px;
+.info-value.data-dir {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
 }
-.input-mirror {
-  font-size: var(--text-caption);
+.placeholder .info-row {
+  justify-content: flex-start;
   color: var(--color-text-muted);
 }
-.color-row {
-  display: flex;
-  gap: var(--sp-sm);
+.error {
+  padding: var(--sp-xl);
 }
-.color-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  cursor: pointer;
+.error-msg {
+  margin: var(--sp-sm) 0 var(--sp-md);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  word-break: break-all;
+}
+.retry-btn {
+  background: var(--color-surface-secondary);
   border: 1px solid var(--color-border);
+  border-radius: var(--r-md);
+  padding: var(--sp-xs) var(--sp-md);
+  font-size: var(--text-caption);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.retry-btn:hover {
+  border-color: var(--color-border-strong);
 }
 </style>

@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BASE_YEAR,
+  CANVAS_MARGIN_X,
+  DAY_CELL,
+  DAY_GAP,
+  MAX_SCALE,
+  MAX_YEAR,
+  MIN_SCALE,
+  MIN_YEAR,
+  MONTH_CARD_WIDTH,
+  MONTH_DAYS_GRID_OFFSET_X,
+  MONTH_DAYS_GRID_OFFSET_Y,
+  MONTH_GAP,
+  RENDER_BUFFER_YEARS,
+  YEAR_BLOCK_HEIGHT,
+  YEAR_BLOCK_WIDTH,
+  YEAR_GAP,
+  YEAR_STRIDE,
+  YEAR_TITLE_HEIGHT,
+  YEAR_TITLE_MARGIN_BOTTOM,
+  canvasYToYear,
+  dateCellCenterCanvas,
+  renderYearRange,
+  viewportCenterYear,
+  yearCenterCanvasY,
+  yearTop,
+} from './geometry';
+
+describe('geometry constants (visual model locks)', () => {
+  it('derived dimensions match the ui-mockup derivation', () => {
+    expect(YEAR_BLOCK_HEIGHT).toBe(
+      YEAR_TITLE_HEIGHT + YEAR_TITLE_MARGIN_BOTTOM + 4 * 336 + 3 * MONTH_GAP,
+    );
+    expect(YEAR_BLOCK_HEIGHT).toBe(1474);
+    expect(YEAR_STRIDE).toBe(YEAR_BLOCK_HEIGHT + YEAR_GAP);
+    expect(YEAR_STRIDE).toBe(1546);
+    expect(3 * MONTH_CARD_WIDTH + 2 * MONTH_GAP).toBe(YEAR_BLOCK_WIDTH);
+    expect(YEAR_BLOCK_WIDTH).toBe(1008);
+  });
+
+  it('scale range is sane and positive', () => {
+    expect(MIN_SCALE).toBeGreaterThan(0);
+    expect(MIN_SCALE).toBeLessThan(1);
+    expect(MAX_SCALE).toBeGreaterThan(1);
+  });
+
+  it('month grid offsets match the style derivation', () => {
+    expect(MONTH_DAYS_GRID_OFFSET_Y).toBe(16 + 1 + 18 + 12 + 19 + 8);
+    expect(MONTH_DAYS_GRID_OFFSET_X).toBe(16 + 1);
+  });
+});
+
+describe('yearTop / yearCenterCanvasY', () => {
+  it('BASE_YEAR sits at canvas y=0', () => {
+    expect(yearTop(BASE_YEAR)).toBe(0);
+  });
+
+  it('yearTop is linear with YEAR_STRIDE (including negative years)', () => {
+    expect(yearTop(BASE_YEAR + 1)).toBe(YEAR_STRIDE);
+    expect(yearTop(BASE_YEAR - 1)).toBe(-YEAR_STRIDE);
+    expect(yearTop(BASE_YEAR + 5)).toBe(5 * YEAR_STRIDE);
+  });
+
+  it('yearCenterCanvasY is half a block below the top', () => {
+    expect(yearCenterCanvasY(BASE_YEAR)).toBe(YEAR_BLOCK_HEIGHT / 2);
+    expect(yearCenterCanvasY(2026)).toBe(yearTop(2026) + YEAR_BLOCK_HEIGHT / 2);
+  });
+});
+
+describe('canvasYToYear', () => {
+  it('maps y=0 to BASE_YEAR', () => {
+    expect(canvasYToYear(0)).toBe(BASE_YEAR);
+  });
+
+  it('the next block starts exactly at the next year, with floor inside a block', () => {
+    expect(canvasYToYear(YEAR_STRIDE)).toBe(BASE_YEAR + 1);
+    expect(canvasYToYear(YEAR_STRIDE - 1)).toBe(BASE_YEAR);
+    expect(canvasYToYear(YEAR_STRIDE * 2.7)).toBe(BASE_YEAR + 2);
+  });
+
+  it('handles negative y (years before BASE_YEAR)', () => {
+    expect(canvasYToYear(-1)).toBe(BASE_YEAR - 1);
+    expect(canvasYToYear(-YEAR_STRIDE)).toBe(BASE_YEAR - 1);
+  });
+});
+
+describe('viewportCenterYear', () => {
+  it('returns BASE_YEAR when the viewport center is at its block top (scale 1)', () => {
+    // (viewportHeight/2 - panY)/scale === 0  =>  panY === viewportHeight/2
+    expect(viewportCenterYear(400, 1, 800)).toBe(BASE_YEAR);
+  });
+
+  it('returns the year whose block center aligns with the viewport center', () => {
+    const year = 2026;
+    const target = yearCenterCanvasY(year);
+    const panY = 400 - target; // scale=1, viewportHeight=800
+    expect(viewportCenterYear(panY, 1, 800)).toBe(year);
+  });
+});
+
+describe('renderYearRange', () => {
+  it('covers visible years plus a buffer on each side', () => {
+    // panY=0, scale=1, vh=YEAR_STRIDE → visible canvas y in [0, YEAR_STRIDE]
+    // top → BASE_YEAR, bottom → BASE_YEAR+1, default buffer 1
+    const [from, to] = renderYearRange({ panY: 0, scale: 1, viewportHeight: YEAR_STRIDE });
+    expect(from).toBe(BASE_YEAR - RENDER_BUFFER_YEARS);
+    expect(to).toBe(BASE_YEAR + 1 + RENDER_BUFFER_YEARS);
+  });
+
+  it('respects an explicit buffer of 0', () => {
+    const [from, to] = renderYearRange({
+      panY: 0,
+      scale: 1,
+      viewportHeight: YEAR_STRIDE,
+      buffer: 0,
+    });
+    expect(from).toBe(BASE_YEAR);
+    expect(to).toBe(BASE_YEAR + 1);
+  });
+
+  it('clamps to MIN_YEAR / MAX_YEAR at the extremes', () => {
+    // panY 很大为正 → 视口顶部对应画布很靠上（负 y）→ from 撞 MIN_YEAR
+    const [from] = renderYearRange({ panY: 1e9, scale: 1, viewportHeight: 100 });
+    expect(from).toBe(MIN_YEAR);
+    // panY 很大为负 → 视口底部对应画布很靠下（正大 y）→ to 撞 MAX_YEAR
+    const [, to] = renderYearRange({ panY: -1e9, scale: 1, viewportHeight: 100 });
+    expect(to).toBe(MAX_YEAR);
+  });
+
+  it('zooming out widens the rendered year range', () => {
+    const wide = renderYearRange({ panY: 0, scale: 0.5, viewportHeight: 800 });
+    const narrow = renderYearRange({ panY: 0, scale: 2, viewportHeight: 800 });
+    expect(wide[1] - wide[0]).toBeGreaterThan(narrow[1] - narrow[0]);
+  });
+});
+
+describe('dateCellCenterCanvas', () => {
+  it('is deterministic for the same date', () => {
+    const a = dateCellCenterCanvas(2026, 6, 15);
+    const b = dateCellCenterCanvas(2026, 6, 15);
+    expect(a).toEqual(b);
+  });
+
+  it('keeps x within the year block (with horizontal margin)', () => {
+    for (const m of [1, 6, 12]) {
+      for (const d of [1, 15, 28]) {
+        const { x } = dateCellCenterCanvas(2026, m, d);
+        expect(x).toBeGreaterThanOrEqual(CANVAS_MARGIN_X);
+        expect(x).toBeLessThanOrEqual(CANVAS_MARGIN_X + YEAR_BLOCK_WIDTH);
+      }
+    }
+  });
+
+  it('consecutive days either advance x in the same row or wrap to the next row', () => {
+    for (let m = 1; m <= 12; m++) {
+      for (let d = 1; d < 28; d++) {
+        const a = dateCellCenterCanvas(2026, m, d);
+        const b = dateCellCenterCanvas(2026, m, d + 1);
+        const sameRow = Math.abs(b.y - a.y) < 1e-6;
+        if (sameRow) {
+          expect(b.x - a.x).toBeCloseTo(DAY_CELL + DAY_GAP, 5);
+        } else {
+          expect(b.y - a.y).toBeCloseTo(DAY_CELL + DAY_GAP, 5);
+          expect(b.x).toBeLessThan(a.x);
+        }
+      }
+    }
+  });
+
+  it('y is non-decreasing as month increases within a year', () => {
+    let prev = -Infinity;
+    for (let m = 1; m <= 12; m++) {
+      const { y } = dateCellCenterCanvas(2026, m, 1);
+      expect(y).toBeGreaterThanOrEqual(prev);
+      prev = y;
+    }
+  });
+});

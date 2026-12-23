@@ -47,3 +47,6 @@ export type {
 
 export { AttachmentSchema, CreateAttachmentRequestSchema } from './attachment.js';
 export type { Attachment, CreateAttachmentRequest } from './attachment.js';
+
+export { SystemInfoSchema } from './system.js';
+export type { SystemInfo } from './system.js';

@@ -14,7 +14,11 @@ import { DrizzleJournalAttachmentRepository } from '../modules/attachment/drizzl
 import { AttachmentService } from '../modules/attachment/attachment.service.js';
 import { createAttachmentRouter } from '../modules/attachment/attachment.routes.js';
 
-export function createApp(db: AppDatabase, attachmentsDir: string) {
+// 应用版本：与 package.json 对齐，供 /api/v1/system/info 返回（v0.1 暂用常量，后续可改为读取构建注入值）
+const APP_VERSION = '0.1.0';
+
+// 创建 Express 应用；dataDir 仅用于系统信息展示，attachmentsDir 用于附件读写
+export function createApp(db: AppDatabase, attachmentsDir: string, dataDir: string) {
   const app = express();
 
   app.use(express.json());
@@ -23,6 +27,11 @@ export function createApp(db: AppDatabase, attachmentsDir: string) {
 
   app.get('/api/v1/health', (_req, res) => {
     res.json(ok({ status: 'ok' }));
+  });
+
+  // 系统信息：供前端 Settings 占位页展示应用名、版本与数据目录路径
+  app.get('/api/v1/system/info', (_req, res) => {
+    res.json(ok({ appName: 'Daylight', version: APP_VERSION, dataDir }));
   });
 
   const journalRepo = new DrizzleJournalRepository(db);

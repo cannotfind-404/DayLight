@@ -37,6 +37,10 @@ export const useCalendarStore = defineStore('calendar', () => {
   const viewportW = ref(0);
   const viewportH = ref(0);
 
+  // 缩放适配模式（UI_DESIGN §8.3「默认跟随 + 介入锁定」）：
+  // true 时视口宽度变化自动按新宽度 fit（上限 1）；用户主动缩放后置 false，锁定当前缩放。
+  const isFitMode = ref(true);
+
   let tweenRaf = 0;
 
   // —— 标记数据（仅显示层；添加/修改/删除操作入口在阶段 G6）——
@@ -69,6 +73,11 @@ export const useCalendarStore = defineStore('calendar', () => {
   function setViewport(w: number, h: number) {
     viewportW.value = w;
     viewportH.value = h;
+    // fit 模式下按新视口宽度重新适配缩放（拖三栏 / 改窗口宽度实时跟随）；
+    // 非 fit 模式仅做横向边界钳制，保持用户锁定的缩放与平移。纵向始终不响应。
+    if (isFitMode.value) {
+      setScale(fitScale());
+    }
     clampPanX();
   }
 
@@ -110,6 +119,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     cancelTween();
     const next = clamp(scale.value * factor, MIN_SCALE, MAX_SCALE);
     if (next === scale.value) return;
+    isFitMode.value = false; // 用户主动缩放 → 退出自动适配，锁定当前缩放
     const cx = (screenX - panX.value) / scale.value;
     const cy = (screenY - panY.value) / scale.value;
     scale.value = next;
@@ -207,6 +217,7 @@ export const useCalendarStore = defineStore('calendar', () => {
 
   // 重置视图：恢复默认缩放（适配视口宽度）、选中今天、并把今天日期格精确居中到视口
   function resetView() {
+    isFitMode.value = true; // 重置恢复自动适配
     const today = todayStr();
     selectDate(today);
     setScale(fitScale());
@@ -287,6 +298,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     dateMarkers,
     viewportW,
     viewportH,
+    isFitMode,
     renderYears,
     centerYear,
     setViewport,

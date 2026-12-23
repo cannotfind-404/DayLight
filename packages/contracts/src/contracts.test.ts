@@ -22,6 +22,11 @@ describe('contracts schemas', () => {
       expect(DateStringSchema.safeParse('2026-13-01').success).toBe(true);
       expect(DateStringSchema.safeParse('').success).toBe(false);
     });
+    it('passes the string through verbatim without reinterpreting (no timezone normalization)', () => {
+      const result = DateStringSchema.safeParse('2026-12-31');
+      expect(result.success).toBe(true);
+      if (result.success) expect(result.data).toBe('2026-12-31');
+    });
   });
 
   describe('IdSchema', () => {
