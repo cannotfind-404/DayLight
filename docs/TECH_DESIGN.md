@@ -323,7 +323,8 @@ daylight/
 │   ├── LIFE.md
 │   ├── PRD_v0.1.md
 │   ├── UI_DESIGN.md
-│   └── TECH_DESIGN.md
+│   ├── TECH_DESIGN.md
+│   └── TEST.md
 │
 ├── AGENTS.md
 ├── PLAN.md（如已创建）
@@ -1171,7 +1172,7 @@ SQLite + Local File Storage
 10. **后端 HTTP 框架：** 使用 Express，符合"轻量 HTTP API"定位。
 11. **SQLite 驱动：** 使用 `better-sqlite3`（同步 API，本地应用首选，Drizzle 官方支持）。
 12. **迁移工具：** 使用 `drizzle-kit` 生成与执行迁移。
-13. **日期处理：** 使用 `dayjs` 处理日历计算与日期格式化。
+13. **日期处理：** 使用原生 `Date` 处理日历计算与日期格式化，不引入额外依赖；前端按本地时区生成 `YYYY-MM-DD`，避免 `toISOString` 的 UTC 偏移。
 14. **ID 生成：** 使用 Node 内置 `crypto.randomUUID()`，不引入额外依赖。
 15. **开发并发：** 使用 `concurrently` 让根 `npm run dev` 同时启动前后端。
 16. **日记保存策略：** 采用防抖自动保存（输入停止约 800ms 后保存），降低使用负担；删除操作仍需确认弹窗。
