@@ -1,4 +1,9 @@
-import type { Journal as ContractJournal, RecycleBinJournalItem } from '@daylight/contracts';
+import type {
+  Journal as ContractJournal,
+  JournalDetail,
+  Attachment as ContractAttachment,
+  RecycleBinJournalItem,
+} from '@daylight/contracts';
 import type { FileStorage } from '../../infrastructure/storage/file-storage.js';
 import {
   JournalAlreadyExistsError,
@@ -8,6 +13,7 @@ import {
 } from '../../shared/errors.js';
 import { logger } from '../../shared/logger.js';
 import type { JournalAttachmentRepository } from '../attachment/attachment.repository.js';
+import type { JournalAttachment as DomainAttachment } from '../attachment/types.js';
 import type { JournalRepository } from './journal.repository.js';
 import type { Journal as DomainJournal } from './types.js';
 
@@ -25,6 +31,17 @@ function toContract(j: DomainJournal): ContractJournal {
   };
 }
 
+function toContractAttachment(a: DomainAttachment): ContractAttachment {
+  return {
+    id: a.id,
+    journalId: a.journalId,
+    filePath: a.filePath,
+    mimeType: a.mimeType,
+    fileSize: a.fileSize,
+    createdAt: a.createdAt,
+  };
+}
+
 export class JournalService {
   constructor(
     private readonly repo: JournalRepository,
@@ -32,9 +49,11 @@ export class JournalService {
     private readonly storage: FileStorage,
   ) {}
 
-  async getByDate(date: string): Promise<ContractJournal | null> {
+  async getByDate(date: string): Promise<JournalDetail | null> {
     const journal = await this.repo.findByDate(date);
-    return journal ? toContract(journal) : null;
+    if (!journal) return null;
+    const attachments = await this.attachmentRepo.findByJournalId(journal.id);
+    return { ...toContract(journal), attachments: attachments.map(toContractAttachment) };
   }
 
   // 返回指定日期范围内存在正常日记的日期列表（升序），用于日历日记存在标记

@@ -18,6 +18,7 @@ export {
   CreateJournalRequestSchema,
   UpdateJournalRequestSchema,
   JournalSchema,
+  JournalDetailSchema,
   RecycleBinJournalItemSchema,
   JournalDatesQuerySchema,
 } from './journal.js';
@@ -25,6 +26,7 @@ export type {
   CreateJournalRequest,
   UpdateJournalRequest,
   Journal,
+  JournalDetail,
   RecycleBinJournalItem,
   JournalDatesQuery,
 } from './journal.js';

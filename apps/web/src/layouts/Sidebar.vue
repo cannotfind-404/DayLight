@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// 侧边栏导航：仅显示已实现的功能入口（日历 / 设置），回收站入口待 G5 实现后加入。
+// 侧边栏导航：日历 / 回收站 / 设置。
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { Calendar, Settings, Sun } from 'lucide-vue-next';
+import { Calendar, Settings, Sun, Trash2 } from 'lucide-vue-next';
 import { CONTRACTS_VERSION } from '@daylight/contracts';
 import { http } from '@/api/client';
 
@@ -32,6 +32,14 @@ onMounted(async () => {
       <RouterLink to="/" class="nav-item" :class="{ active: route.path === '/' }">
         <Calendar :size="18" />
         <span>日历</span>
+      </RouterLink>
+      <RouterLink
+        to="/recycle-bin"
+        class="nav-item"
+        :class="{ active: route.path === '/recycle-bin' }"
+      >
+        <Trash2 :size="18" />
+        <span>回收站</span>
       </RouterLink>
       <RouterLink
         to="/settings"

@@ -258,6 +258,26 @@ export const useCalendarStore = defineStore('calendar', () => {
     void loadMarkers();
   });
 
+  // —— 标记写操作后的本地同步（G6）：先乐观更新让 UI 即时响应，再强制重拉与服务端对齐 ——
+  function markDateMarker(date: string, color: MarkerColor): void {
+    dateMarkers.value.set(date, color);
+  }
+  function unmarkDateMarker(date: string): void {
+    dateMarkers.value.delete(date);
+  }
+  function addJournalDate(date: string): void {
+    journalDates.value.add(date);
+  }
+  function removeJournalDate(date: string): void {
+    journalDates.value.delete(date);
+  }
+  // 忽略「已覆盖」缓存，按当前渲染窗口重新拉取标记（写操作后与服务端对齐）
+  function refreshMarkers(): void {
+    loadedFrom = null;
+    loadedTo = null;
+    void loadMarkers();
+  }
+
   return {
     panX,
     panY,
@@ -284,5 +304,10 @@ export const useCalendarStore = defineStore('calendar', () => {
     resetView,
     fitScale,
     initToToday,
+    markDateMarker,
+    unmarkDateMarker,
+    addJournalDate,
+    removeJournalDate,
+    refreshMarkers,
   };
 });

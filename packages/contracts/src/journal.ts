@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DateStringSchema } from './date.js';
 import { IdSchema } from './common.js';
+import { AttachmentSchema } from './attachment.js';
 
 export const CreateJournalRequestSchema = z.object({
   date: DateStringSchema,
@@ -22,6 +23,12 @@ export const JournalSchema = z.object({
   deletedAt: z.string().nullable(),
 });
 export type Journal = z.infer<typeof JournalSchema>;
+
+// 按日期取日记的完整响应：日记本体 + 其附件列表（供编辑区展示与空日记判定）。
+export const JournalDetailSchema = JournalSchema.extend({
+  attachments: z.array(AttachmentSchema),
+});
+export type JournalDetail = z.infer<typeof JournalDetailSchema>;
 
 export const RecycleBinJournalItemSchema = JournalSchema.extend({
   attachmentCount: z.number().int().nonnegative(),
