@@ -16,7 +16,7 @@ const store = useCalendarStore();
         <BaseIconButton label="上一年" @click="store.goToPrevYear()">
           <ChevronLeft :size="16" />
         </BaseIconButton>
-        <BaseIconButton label="回到今天" @click="store.goToToday()">
+        <BaseIconButton label="重置" @click="store.resetView()">
           <Target :size="15" />
         </BaseIconButton>
         <BaseIconButton label="下一年" @click="store.goToNextYear()">

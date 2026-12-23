@@ -42,6 +42,9 @@ export const YEAR_BLOCK_HEIGHT =
 /** 相邻年份块之间的视觉间隔。 */
 export const YEAR_GAP = 72;
 
+/** 画布左右留白：年块不贴视口边缘，两侧呼吸空间（px，scale=1）。 */
+export const CANVAS_MARGIN_X = 32;
+
 /** 纵向步长：相邻年份块顶部之间的距离。 */
 export const YEAR_STRIDE = YEAR_BLOCK_HEIGHT + YEAR_GAP;
 
@@ -98,7 +101,12 @@ export function dateCellCenterCanvas(
   const monthCardX = monthCol * (MONTH_CARD_WIDTH + MONTH_GAP);
 
   const y = monthCardY + MONTH_DAYS_GRID_OFFSET_Y + row * (DAY_CELL + DAY_GAP) + DAY_CELL / 2;
-  const x = monthCardX + MONTH_DAYS_GRID_OFFSET_X + col * (DAY_CELL + DAY_GAP) + DAY_CELL / 2;
+  const x =
+    CANVAS_MARGIN_X +
+    monthCardX +
+    MONTH_DAYS_GRID_OFFSET_X +
+    col * (DAY_CELL + DAY_GAP) +
+    DAY_CELL / 2;
   return { x, y };
 }
 
@@ -134,6 +142,7 @@ export function injectGeometryCssVars(): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const vars: Record<string, string | number> = {
+    '--cal-canvas-margin-x': CANVAS_MARGIN_X,
     '--cal-year-block-width': YEAR_BLOCK_WIDTH,
     '--cal-year-block-height': YEAR_BLOCK_HEIGHT,
     '--cal-year-gap': YEAR_GAP,

@@ -41,8 +41,10 @@ function onWheel(e: WheelEvent) {
     store.zoomAt(x, y, factor);
   } else {
     e.preventDefault();
-    // 普通滚轮 = 纵向平移画布：滚下（deltaY>0）→ 视口看向下方内容 → panY 减小
-    store.panBy(0, -e.deltaY);
+    // 普通滚轮 / 触控板双指滑动 = 平移画布：
+    //   滚下（deltaY>0）→ 视口看向下方 → panY 减小
+    //   双指向右滑（deltaX>0）→ 视口看向右侧 → panX 减小
+    store.panBy(-e.deltaX, -e.deltaY);
   }
 }
 
@@ -72,7 +74,9 @@ function onMouseUp() {
 onMounted(() => {
   measure();
   store.initToToday();
-  // 视口尺寸就绪后，把今天的日期格垂直居中（无动画），首屏即落在当下
+  // 视口尺寸就绪后，按视口宽度适配默认缩放（含留白的年块完整可见），
+  // 再把今天的日期格居中（无动画），首屏即完整落在当下
+  store.setScale(store.fitScale());
   store.centerDateOnScreen(today, false);
   if (viewportEl.value && typeof ResizeObserver !== 'undefined') {
     ro = new ResizeObserver(() => measure());
@@ -133,6 +137,6 @@ onBeforeUnmount(() => {
 }
 .year-block-positioned {
   position: absolute;
-  left: 0;
+  left: var(--cal-canvas-margin-x);
 }
 </style>

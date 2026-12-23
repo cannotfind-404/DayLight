@@ -11,6 +11,7 @@ import {
   yearTop,
   YEAR_BLOCK_WIDTH,
   dateCellCenterCanvas,
+  CANVAS_MARGIN_X,
 } from '@/calendar/geometry';
 import { parseDate, todayStr } from '@/calendar/dates';
 import { listJournalDates } from '@/api/journal';
@@ -71,15 +72,28 @@ export const useCalendarStore = defineStore('calendar', () => {
     clampPanX();
   }
 
+  // 内容总宽度 = 左右留白 + 年块宽度（含留白，使两侧呼吸空间始终可见）
+  function contentWidth(): number {
+    return (YEAR_BLOCK_WIDTH + 2 * CANVAS_MARGIN_X) * scale.value;
+  }
+
+  // 默认适配缩放：让含留白的年块完整放入当前视口宽度，上限 1（不主动放大）。
+  // 用于首屏初始化与「重置」，保证画布默认完整可见；用户后续可自由缩放。
+  function fitScale(): number {
+    if (viewportW.value <= 0) return 1;
+    const natural = YEAR_BLOCK_WIDTH + 2 * CANVAS_MARGIN_X;
+    return clamp(viewportW.value / natural, MIN_SCALE, 1);
+  }
+
   // 横向钳制：保证年块至少有一部分在视口内（竖向由渲染窗口保证永不空白）
   function clampPanX() {
-    const blockW = YEAR_BLOCK_WIDTH * scale.value;
+    const cw = contentWidth();
     if (viewportW.value <= 0) return;
-    if (blockW <= viewportW.value) {
-      panX.value = Math.round((viewportW.value - blockW) / 2);
+    if (cw <= viewportW.value) {
+      panX.value = Math.round((viewportW.value - cw) / 2);
       return;
     }
-    const min = viewportW.value - blockW;
+    const min = viewportW.value - cw;
     panX.value = clamp(panX.value, min, 0);
   }
 
@@ -159,11 +173,11 @@ export const useCalendarStore = defineStore('calendar', () => {
   function centerYearOnScreen(year: number, animate = true) {
     const targetCanvasY = yearCenterCanvasY(year);
     const targetPanY = viewportH.value / 2 - targetCanvasY * scale.value;
-    const blockW = YEAR_BLOCK_WIDTH * scale.value;
+    const cw = contentWidth();
     const targetPanX =
-      blockW <= viewportW.value
-        ? (viewportW.value - blockW) / 2
-        : clamp(panX.value, viewportW.value - blockW, 0);
+      cw <= viewportW.value
+        ? (viewportW.value - cw) / 2
+        : clamp(panX.value, viewportW.value - cw, 0);
     if (animate) tweenTo({ panX: targetPanX, panY: targetPanY });
     else setPan(targetPanX, targetPanY);
   }
@@ -174,11 +188,11 @@ export const useCalendarStore = defineStore('calendar', () => {
     if (!parsed) return;
     const { x, y } = dateCellCenterCanvas(parsed.y, parsed.m, parsed.d);
     const targetPanY = viewportH.value / 2 - y * scale.value;
-    const blockW = YEAR_BLOCK_WIDTH * scale.value;
+    const cw = contentWidth();
     const targetPanX =
-      blockW <= viewportW.value
-        ? (viewportW.value - blockW) / 2
-        : clamp(viewportW.value / 2 - x * scale.value, viewportW.value - blockW, 0);
+      cw <= viewportW.value
+        ? (viewportW.value - cw) / 2
+        : clamp(viewportW.value / 2 - x * scale.value, viewportW.value - cw, 0);
     if (animate) tweenTo({ panX: targetPanX, panY: targetPanY });
     else setPan(targetPanX, targetPanY);
   }
@@ -191,10 +205,11 @@ export const useCalendarStore = defineStore('calendar', () => {
     centerYearOnScreen(centerYear.value + 1);
   }
 
-  // 回到今天：选中今天，并把今天日期格精确居中到视口
-  function goToToday() {
+  // 重置视图：恢复默认缩放（适配视口宽度）、选中今天、并把今天日期格精确居中到视口
+  function resetView() {
     const today = todayStr();
     selectDate(today);
+    setScale(fitScale());
     centerDateOnScreen(today);
   }
 
@@ -266,7 +281,8 @@ export const useCalendarStore = defineStore('calendar', () => {
     centerDateOnScreen,
     goToPrevYear,
     goToNextYear,
-    goToToday,
+    resetView,
+    fitScale,
     initToToday,
   };
 });
