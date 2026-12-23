@@ -12,6 +12,7 @@ import {
   YEAR_BLOCK_WIDTH,
   dateCellCenterCanvas,
   CANVAS_MARGIN_X,
+  zoomPanToAnchor,
 } from '@/calendar/geometry';
 import { parseDate, todayStr } from '@/calendar/dates';
 import { listJournalDates } from '@/api/journal';
@@ -130,7 +131,28 @@ export const useCalendarStore = defineStore('calendar', () => {
 
   function setScale(next: number) {
     cancelTween();
-    scale.value = clamp(next, MIN_SCALE, MAX_SCALE);
+    const clamped = clamp(next, MIN_SCALE, MAX_SCALE);
+    if (clamped === scale.value) {
+      clampPanX();
+      return;
+    }
+    // 锚定视口中心：缩放前后，视口中心对应的画布坐标保持不变，避免「拖宽度→缩放→位移」。
+    // 视口尺寸未就绪时退化为「仅改 scale + 横向钳制」，避免除零。
+    if (viewportW.value > 0 && viewportH.value > 0) {
+      const p = zoomPanToAnchor({
+        scale: scale.value,
+        nextScale: clamped,
+        panX: panX.value,
+        panY: panY.value,
+        anchorScreenX: viewportW.value / 2,
+        anchorScreenY: viewportH.value / 2,
+      });
+      scale.value = clamped;
+      panX.value = p.panX;
+      panY.value = p.panY;
+    } else {
+      scale.value = clamped;
+    }
     clampPanX();
   }
 

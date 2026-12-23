@@ -23,6 +23,7 @@ import {
   dateCellCenterCanvas,
   renderYearRange,
   viewportCenterYear,
+  zoomPanToAnchor,
   yearCenterCanvasY,
   yearTop,
 } from './geometry';
@@ -175,5 +176,48 @@ describe('dateCellCenterCanvas', () => {
       expect(y).toBeGreaterThanOrEqual(prev);
       prev = y;
     }
+  });
+});
+
+describe('zoomPanToAnchor', () => {
+  it('keeps the anchor screen point mapped to the same canvas point', () => {
+    const scale = 1;
+    const nextScale = 0.8;
+    const panX = 120;
+    const panY = -500;
+    const anchorScreenX = 400;
+    const anchorScreenY = 300;
+    const beforeX = (anchorScreenX - panX) / scale;
+    const beforeY = (anchorScreenY - panY) / scale;
+    const p = zoomPanToAnchor({ scale, nextScale, panX, panY, anchorScreenX, anchorScreenY });
+    expect((anchorScreenX - p.panX) / nextScale).toBeCloseTo(beforeX, 10);
+    expect((anchorScreenY - p.panY) / nextScale).toBeCloseTo(beforeY, 10);
+  });
+
+  it('zooming in pushes pan away from the anchor so the anchor stays put', () => {
+    const p = zoomPanToAnchor({
+      scale: 1,
+      nextScale: 2,
+      panX: 0,
+      panY: 0,
+      anchorScreenX: 100,
+      anchorScreenY: 50,
+    });
+    // 锚点画布坐标 (100,50) 在 scale=2 时映射到屏幕需要 pan = anchor - canvas*2
+    expect(p.panX).toBeCloseTo(-100, 10);
+    expect(p.panY).toBeCloseTo(-50, 10);
+  });
+
+  it('identity scale change leaves pan unchanged', () => {
+    const p = zoomPanToAnchor({
+      scale: 1,
+      nextScale: 1,
+      panX: 7,
+      panY: -3,
+      anchorScreenX: 10,
+      anchorScreenY: 20,
+    });
+    expect(p.panX).toBeCloseTo(7, 10);
+    expect(p.panY).toBeCloseTo(-3, 10);
   });
 });

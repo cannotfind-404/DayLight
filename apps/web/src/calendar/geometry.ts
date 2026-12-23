@@ -137,6 +137,27 @@ export function viewportCenterYear(panY: number, scale: number, viewportHeight: 
   return canvasYToYear(centerCanvasY);
 }
 
+/**
+ * 缩放时锚定某个屏幕坐标：给定旧 scale 与锚点的屏幕坐标，算出切换到 nextScale 后，
+ * 使该锚点仍映射到同一屏幕坐标所需的 pan。用于「缩放不产生位移」。
+ * 屏幕/画布坐标关系：screen = canvas * scale + pan。
+ */
+export function zoomPanToAnchor(args: {
+  scale: number;
+  nextScale: number;
+  panX: number;
+  panY: number;
+  anchorScreenX: number;
+  anchorScreenY: number;
+}): { panX: number; panY: number } {
+  const canvasX = (args.anchorScreenX - args.panX) / args.scale;
+  const canvasY = (args.anchorScreenY - args.panY) / args.scale;
+  return {
+    panX: args.anchorScreenX - canvasX * args.nextScale,
+    panY: args.anchorScreenY - canvasY * args.nextScale,
+  };
+}
+
 /** 将几何常量注入为 :root CSS 变量，供组件样式引用。 */
 export function injectGeometryCssVars(): void {
   if (typeof document === 'undefined') return;
