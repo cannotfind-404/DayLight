@@ -1,0 +1,115 @@
+// 日历画布几何常量与坐标模型。
+// 所有尺寸为固定常量，以 ui-mockup.html 为视觉基准推导并锁定；同时注入为 CSS 变量，
+// 保证坐标计算（JS）与渲染（CSS）读取同一套值，不发生漂移。
+//
+// 推导（scale = 1，单位 px）：
+//   YEAR_BLOCK_WIDTH = 1008
+//   MONTH_CARD_WIDTH = (1008 - 2*24) / 3 = 320   （3 列 + 2 个间距 24）
+//   月卡内容宽 = 320 - 2*16(padding) - 2*1(border) = 286
+//   DAY_CELL = 40  →  7*40 + 6*1(gap) = 286
+//   日期网格高 = 6*40 + 5*1 = 245
+//   月卡高 = 16+1(border) + 18(标题) + 12 + 19(星期行) + 8 + 245(网格) + 16+1 = 336
+//   年块高 = 34(标题行) + 24 + (4*336 + 3*24) = 1474
+//   年块间距 YEAR_GAP = 72  →  纵向步长 stride = 1474 + 72 = 1546
+
+/** 坐标原点年份（避免大数值）：yearTop(year) 相对该年计算。 */
+export const BASE_YEAR = 1900;
+
+/** 年份块宽度（含 3 列月卡 + 间距），固定，不随视口变化。 */
+export const YEAR_BLOCK_WIDTH = 1008;
+
+/** 月卡之间的间距（--sp-xl）。 */
+export const MONTH_GAP = 24;
+
+/** 月卡外边尺寸。 */
+export const MONTH_CARD_WIDTH = 320;
+export const MONTH_CARD_HEIGHT = 336;
+
+/** 单个日期格边长（正方形）。 */
+export const DAY_CELL = 40;
+/** 日期格之间的间距。 */
+export const DAY_GAP = 1;
+
+/** 年份标题行高度（与工具栏图标按钮 34px 对齐）。 */
+export const YEAR_TITLE_HEIGHT = 34;
+/** 年份标题与月历网格之间的间距（--sp-xl）。 */
+export const YEAR_TITLE_MARGIN_BOTTOM = 24;
+
+/** 年份块内容高度（标题行 + 间距 + 4×3 月卡网格）。 */
+export const YEAR_BLOCK_HEIGHT =
+  YEAR_TITLE_HEIGHT + YEAR_TITLE_MARGIN_BOTTOM + 4 * MONTH_CARD_HEIGHT + 3 * MONTH_GAP;
+
+/** 相邻年份块之间的视觉间隔。 */
+export const YEAR_GAP = 72;
+
+/** 纵向步长：相邻年份块顶部之间的距离。 */
+export const YEAR_STRIDE = YEAR_BLOCK_HEIGHT + YEAR_GAP;
+
+/** 缩放范围。 */
+export const MIN_SCALE = 0.25;
+export const MAX_SCALE = 4;
+
+/** 渲染窗口在可见年份上/下各多渲染的缓冲年数。 */
+export const RENDER_BUFFER_YEARS = 1;
+
+/** 极端年份兜底（日常不会触及），避免坐标计算发散。 */
+export const MIN_YEAR = 1;
+export const MAX_YEAR = 9999;
+
+/** 某年份块顶部在画布（scale=1）中的 Y 坐标。 */
+export function yearTop(year: number): number {
+  return (year - BASE_YEAR) * YEAR_STRIDE;
+}
+
+/** 某年份块垂直中心在画布（scale=1）中的 Y 坐标。 */
+export function yearCenterCanvasY(year: number): number {
+  return yearTop(year) + YEAR_BLOCK_HEIGHT / 2;
+}
+
+/** 画布（scale=1）Y 坐标对应的年份（取其所在年块，向下取整）。 */
+export function canvasYToYear(y: number): number {
+  return Math.floor(y / YEAR_STRIDE) + BASE_YEAR;
+}
+
+/** 根据视口状态计算需要渲染的连续年份区间 [from, to]（含缓冲）。 */
+export function renderYearRange(args: {
+  panY: number;
+  scale: number;
+  viewportHeight: number;
+  buffer?: number;
+}): [number, number] {
+  const { panY, scale, viewportHeight } = args;
+  const buf = args.buffer ?? RENDER_BUFFER_YEARS;
+  const topCanvasY = -panY / scale;
+  const bottomCanvasY = (viewportHeight - panY) / scale;
+  const from = canvasYToYear(topCanvasY) - buf;
+  const to = canvasYToYear(bottomCanvasY) + buf;
+  return [Math.max(MIN_YEAR, from), Math.min(MAX_YEAR, to)];
+}
+
+/** 把当前视口中心所在的画布 Y 换算成年份（用于「上/下一年」的基准）。 */
+export function viewportCenterYear(panY: number, scale: number, viewportHeight: number): number {
+  const centerCanvasY = (viewportHeight / 2 - panY) / scale;
+  return canvasYToYear(centerCanvasY);
+}
+
+/** 将几何常量注入为 :root CSS 变量，供组件样式引用。 */
+export function injectGeometryCssVars(): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const vars: Record<string, string | number> = {
+    '--cal-year-block-width': YEAR_BLOCK_WIDTH,
+    '--cal-year-block-height': YEAR_BLOCK_HEIGHT,
+    '--cal-year-gap': YEAR_GAP,
+    '--cal-year-stride': YEAR_STRIDE,
+    '--cal-year-title-height': YEAR_TITLE_HEIGHT,
+    '--cal-month-gap': MONTH_GAP,
+    '--cal-month-card-width': MONTH_CARD_WIDTH,
+    '--cal-month-card-height': MONTH_CARD_HEIGHT,
+    '--cal-day-cell': DAY_CELL,
+    '--cal-day-gap': DAY_GAP,
+  };
+  for (const [k, v] of Object.entries(vars)) {
+    root.style.setProperty(k, typeof v === 'number' ? `${v}px` : v);
+  }
+}

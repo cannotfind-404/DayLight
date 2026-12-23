@@ -16,7 +16,6 @@
         "@daylight/contracts": "0.1.0",
         "@types/multer": "^2.3.0",
         "better-sqlite3": "^12.11.1",
-        "dayjs": "^1.11.23",
         "drizzle-orm": "^0.45.4",
         "express": "^4.21.2",
         "multer": "^2.5.0"

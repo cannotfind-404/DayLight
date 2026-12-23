@@ -1,48 +1,208 @@
 // 日历 UI 状态：仅管理前端展示状态（不入库）。服务器数据始终以 API 返回结果为准。
+// 模型：纵向连续多年画布，年块绝对定位，panX/panY/scale 描述视口；renderYears 由视口反推。
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import {
+  MAX_SCALE,
+  MIN_SCALE,
+  renderYearRange,
+  viewportCenterYear,
+  yearCenterCanvasY,
+  yearTop,
+  YEAR_BLOCK_WIDTH,
+} from '@/calendar/geometry';
+import { todayStr } from '@/calendar/dates';
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
 
 export const useCalendarStore = defineStore('calendar', () => {
-  // 当前展示的年份
-  const viewYear = ref(new Date().getFullYear());
-  // 选中的日期（YYYY-MM-DD），null 表示未选中
-  const selectedDate = ref<string | null>(null);
-  // 画布缩放比例，1 为默认
+  // 画布平移（屏幕 px，应用于 scale 之前）
+  const panX = ref(0);
+  const panY = ref(0);
   const scale = ref(1);
+  const selectedDate = ref<string | null>(null);
 
+  // 视口尺寸由画布组件在挂载 / resize 时回写
+  const viewportW = ref(0);
+  const viewportH = ref(0);
+
+  let tweenRaf = 0;
+
+  // —— 派生 ——
+  const renderYears = computed<number[]>(() => {
+    if (viewportH.value <= 0) return [];
+    const [from, to] = renderYearRange({
+      panY: panY.value,
+      scale: scale.value,
+      viewportHeight: viewportH.value,
+    });
+    const out: number[] = [];
+    for (let y = from; y <= to; y++) out.push(y);
+    return out;
+  });
+
+  const centerYear = computed(() =>
+    viewportCenterYear(panY.value, scale.value, viewportH.value),
+  );
+
+  // —— 视口 ——
+  function setViewport(w: number, h: number) {
+    viewportW.value = w;
+    viewportH.value = h;
+    clampPanX();
+  }
+
+  // 横向钳制：保证年块至少有一部分在视口内（竖向由渲染窗口保证永不空白）
+  function clampPanX() {
+    const blockW = YEAR_BLOCK_WIDTH * scale.value;
+    if (viewportW.value <= 0) return;
+    if (blockW <= viewportW.value) {
+      panX.value = Math.round((viewportW.value - blockW) / 2);
+      return;
+    }
+    const min = viewportW.value - blockW;
+    panX.value = clamp(panX.value, min, 0);
+  }
+
+  // —— 选择 ——
   function selectDate(date: string) {
     selectedDate.value = date;
   }
-
   function clearSelection() {
     selectedDate.value = null;
   }
 
-  function setViewYear(year: number) {
-    viewYear.value = year;
+  // —— 缩放（焦点跟随指针，指针坐标为相对视口的屏幕坐标）——
+  function zoomAt(screenX: number, screenY: number, factor: number) {
+    cancelTween();
+    const next = clamp(scale.value * factor, MIN_SCALE, MAX_SCALE);
+    if (next === scale.value) return;
+    const cx = (screenX - panX.value) / scale.value;
+    const cy = (screenY - panY.value) / scale.value;
+    scale.value = next;
+    panX.value = screenX - cx * next;
+    panY.value = screenY - cy * next;
+    clampPanX();
   }
 
+  function setScale(next: number) {
+    cancelTween();
+    scale.value = clamp(next, MIN_SCALE, MAX_SCALE);
+    clampPanX();
+  }
+
+  // —— 平移（屏幕 px 增量）——
+  function panBy(dx: number, dy: number) {
+    cancelTween();
+    panX.value += dx;
+    panY.value += dy;
+    clampPanX();
+  }
+
+  // 直接设置（用于 tween 结束对齐 / 初始化定位）
+  function setPan(x: number, y: number) {
+    panX.value = x;
+    panY.value = y;
+    clampPanX();
+  }
+
+  // —— rAF 缓动导航（panY/panX 实时更新 → renderYears 每帧跟随 → 无空白）——
+  function cancelTween() {
+    if (tweenRaf) {
+      cancelAnimationFrame(tweenRaf);
+      tweenRaf = 0;
+    }
+  }
+
+  function tweenTo(target: { panX?: number; panY?: number }, duration = 360) {
+    cancelTween();
+    const startX = panX.value;
+    const startY = panY.value;
+    const endX = target.panX ?? startX;
+    const endY = target.panY ?? startY;
+    const startTs = performance.now();
+    const step = (now: number) => {
+      const t = clamp((now - startTs) / duration, 0, 1);
+      const e = easeInOutCubic(t);
+      panX.value = startX + (endX - startX) * e;
+      panY.value = startY + (endY - startY) * e;
+      if (t < 1) {
+        tweenRaf = requestAnimationFrame(step);
+      } else {
+        tweenRaf = 0;
+        clampPanX();
+      }
+    };
+    tweenRaf = requestAnimationFrame(step);
+  }
+
+  // 把某年份的中心对齐到视口中心（屏幕坐标）
+  function centerYearOnScreen(year: number, animate = true) {
+    const targetCanvasY = yearCenterCanvasY(year);
+    const targetPanY = viewportH.value / 2 - targetCanvasY * scale.value;
+    const blockW = YEAR_BLOCK_WIDTH * scale.value;
+    const targetPanX =
+      blockW <= viewportW.value
+        ? (viewportW.value - blockW) / 2
+        : clamp(panX.value, viewportW.value - blockW, 0);
+    if (animate) tweenTo({ panX: targetPanX, panY: targetPanY });
+    else setPan(targetPanX, targetPanY);
+  }
+
+  // 上/下一年：基于当前视口中心年份，定位到 ±1，不改变选中日期
   function goToPrevYear() {
-    viewYear.value -= 1;
+    centerYearOnScreen(centerYear.value - 1);
   }
-
   function goToNextYear() {
-    viewYear.value += 1;
+    centerYearOnScreen(centerYear.value + 1);
   }
 
-  function setScale(value: number) {
-    scale.value = value;
+  // 回到今天：选中今天，并把今天日期格大致居中（用所在年块中心近似居中）
+  function goToToday() {
+    const today = todayStr();
+    selectDate(today);
+    const y = Number(today.slice(0, 4));
+    centerYearOnScreen(y);
+  }
+
+  // 初始化：定位并选中今天（无动画）
+  function initToToday() {
+    const today = todayStr();
+    selectedDate.value = today;
+    const y = Number(today.slice(0, 4));
+    // 视口尺寸尚未就绪时，由 setViewport 触发的 clampPanX 兜底；这里先给合理初值
+    panX.value = 0;
+    panY.value = -yearTop(y); // 年块顶部对齐视口顶部，让今天所在年块进入视野
+    scale.value = 1;
   }
 
   return {
-    viewYear,
-    selectedDate,
+    panX,
+    panY,
     scale,
+    selectedDate,
+    viewportW,
+    viewportH,
+    renderYears,
+    centerYear,
+    setViewport,
     selectDate,
     clearSelection,
-    setViewYear,
+    zoomAt,
+    setScale,
+    panBy,
+    setPan,
+    cancelTween,
+    centerYearOnScreen,
     goToPrevYear,
     goToNextYear,
-    setScale,
+    goToToday,
+    initToToday,
   };
 });

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 // 应用外壳：三栏布局（侧栏 + 主内容区 + 预留日记区），跨路由持久存在，保证状态不丢失。
 import Sidebar from '@/layouts/Sidebar.vue';
+import { useCalendarStore } from '@/stores/calendar';
+
+const calendar = useCalendarStore();
 </script>
 
 <template>
@@ -11,8 +14,14 @@ import Sidebar from '@/layouts/Sidebar.vue';
     </main>
     <aside class="journal-area" aria-label="日记编辑区">
       <div class="journal-placeholder">
-        <p class="ph-title">选择一个日期开始书写</p>
-        <p class="ph-sub">日记编辑区将在 G 阶段实现</p>
+        <template v-if="calendar.selectedDate">
+          <p class="ph-date">{{ calendar.selectedDate }}</p>
+          <p class="ph-sub">日记编辑区将在 G 阶段实现</p>
+        </template>
+        <template v-else>
+          <p class="ph-title">选择一个日期开始书写</p>
+          <p class="ph-sub">日记编辑区将在 G 阶段实现</p>
+        </template>
       </div>
     </aside>
   </div>
@@ -52,6 +61,11 @@ import Sidebar from '@/layouts/Sidebar.vue';
 .ph-title {
   font-size: var(--text-body);
   color: var(--color-text-secondary);
+}
+.ph-date {
+  font-size: var(--text-section-title);
+  font-weight: 600;
+  color: var(--color-text);
 }
 .ph-sub {
   font-size: var(--text-caption);
