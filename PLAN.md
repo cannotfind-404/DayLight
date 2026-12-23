@@ -1,7 +1,7 @@
 # Daylight v0.1 开发计划（PLAN.md）
 
 > **版本：** v0.1
-> **状态：** 进行中（阶段 A、B、C 已完成；阶段 D 已完成（D1–D7），下一阶段 E 待开始）
+> **状态：** 进行中（阶段 A、B、C、D 已完成；阶段 E 已完成（E1–E5），下一阶段 F 待开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.1.md` / `docs/TECH_DESIGN.md` / `docs/UI_DESIGN.md`
 > **核心目标：** 实现由年度日历 + 日记组成的、纯本地存储的个人生活记录应用，跑通 PRD §9 定义的核心闭环。
 
@@ -10,6 +10,21 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-23 阶段 E · 完成（前端基础设施 E1–E5）
+
+- **内容**：从零搭建前端骨架，对应 `UI_DESIGN §4/§5`、`TECH_DESIGN §3.1`，以 `ui-mockup.html` 为视觉基准：
+  - **E1 设计 Tokens**（`apps/web/src/styles/tokens.css` / `reset.css` / `global.css`）：颜色 9 项 + 标记色 5 项 + danger 软底/遮罩语义色、系统字体栈、字体层级 6 档、间距 7 档、圆角 4 档、阴影 3 档 + focus-ring、三栏初始尺寸；组件内零硬编码颜色/尺寸。`main.ts` 引入全局样式，整体背景 `#F7F5F0`。
+  - **E2 布局与路由**：`src/router/index.ts`（日历 `/` 默认 + `/settings` 占位，createWebHistory）；`src/layouts/AppShell.vue` 三栏 grid（`220px 1fr 380px`，跨路由持久存在）+ `Sidebar.vue`（仅 Calendar / Settings 入口，回收站留待 G5）；`CalendarView.vue` / `SettingsView.vue` 占位。
+  - **E3 API Client**（`src/api/client.ts` + `error.ts`）：`request<T>` 自动解包 `ApiResponse<T>`，`success:false`、HTTP 非 2xx 或网络异常均抛 `ApiError{code,message,status}`；`http.get/post/put/patch/delete` 便捷方法；类型来自 `@daylight/contracts`。侧栏底部接入 health 指示作为集成验证。
+  - **E4 Pinia Stores**：`main.ts` 接入 `createPinia()`；`src/stores/calendar.ts`（viewYear / selectedDate / scale + 导航与选中方法，纯 UI 状态）、`src/stores/journal.ts`（current / loading 占位）。日历视图加最小交互，验证切换路由不重置状态。
+  - **E5 基础组件**（`src/components/base/`）：`BaseButton`（primary / secondary / ghost / danger + disabled）、`BaseIconButton`、`BaseInput`（v-model + focus 环）、`BaseDialog`（Teleport + Esc / 点遮罩关闭 + footer 插槽）、`BasePopover`（trigger 插槽 + 点外部关闭）；集成 `lucide-vue-next`。Settings 页放组件预览区便于对照 mockup 验收。
+  - 新增 `@` 路径别名（vite.config + tsconfig paths）；新增运行时依赖 `pinia@^4`、`vue-router@^4`、`lucide-vue-next@^0.577`（vue-router 用 v4 以兼容项目 vite 6，v5 要求 vite 7）。
+- **验证结果**：三个工作区 `npm run type-check` 全过；`npm run build`（web）通过（CSS 产物 8.88kB）；`npm test` 后端 **101 个测试（8 文件）全部通过**，未破坏已有功能；`http://localhost:5173/api/v1/health` 经 vite 代理返回 `success=True`，侧栏 health 点变绿。
+- **过程修正**：`npm install vue-router` 默认拉到 v5.7.6，其 peer 要求 `vite ^7.3.0 || ^8` 与项目 vite 6 冲突；改用 `vue-router@^4`（Vue 3 稳定版，兼容 vite 6），不升级 vite 以控制改动范围。
+- **决策与取舍**：E 阶段暂不引入前端单测基建（vitest + @vue/test-utils + jsdom），验证以 type-check + build 为主；待 F 阶段有真实日历交互逻辑时再评估是否需要前端单测。该取舍已与用户确认。
+- **遗留问题**：无。`CalendarView` 的 `todayStr` 日期工具、Settings 页的组件预览区均为临时占位，F / G 阶段实现真实功能时替换 / 移除。
+- **下一步**：阶段 F 年度日历（F1 渲染 / F2 状态与导航 / F3 缩放平移 / F4 标记）。
 
 ### 2026-12-23 阶段 D · D7 完成（回收站 API）
 
@@ -431,7 +446,7 @@ A 工程初始化
 
 ---
 
-### 阶段 E：前端基础设施
+### 阶段 E：前端基础设施 ✅ 已完成
 
 **目标：** 搭建三栏布局骨架、设计 tokens、API client、状态管理与基础组件。对应 `UI_DESIGN §4/§5`、`TECH_DESIGN §3.1`。
 
@@ -439,28 +454,28 @@ A 工程初始化
 
 - **涉及范围：** 用 CSS Variables 定义颜色（`UI_DESIGN §2`）、字体层级（`UI_DESIGN §3`，系统字体栈）、间距（`UI_DESIGN §4.3`）、圆角（`UI_DESIGN §4.4`）、阴影（`UI_DESIGN §4.5`）；全局 reset。
 - **验收标准：**
-  - [ ] 所有 token 在 `:root` 定义，组件内不硬编码颜色/尺寸。
-  - [ ] 整体背景为 `#F7F5F0`，视觉符合"温暖编辑式极简"。
+  - [x] 所有 token 在 `:root` 定义，组件内不硬编码颜色/尺寸。
+  - [x] 整体背景为 `#F7F5F0`，视觉符合"温暖编辑式极简"。
 
 #### E2 布局与路由
 
 - **涉及范围：** `AppShell` 三栏布局（左侧导航 / 中央日历 / 右侧日记）；Vue Router：主页面路由 + `/settings` 占位路由；左侧导航只显示已实现入口（Calendar、Settings），不显示未来功能入口（`PRD §4.2`）。
-- **验收标准：** [ ] 三栏骨架显示正确；导航无未实现功能入口。
+- **验收标准：** [x] 三栏骨架显示正确；导航无未实现功能入口。
 
 #### E3 API Client
 
 - **涉及范围：** 统一 fetch 封装，自动解包 `ApiResponse`，统一错误处理与提示；类型来自 `packages/contracts`。
-- **验收标准：** [ ] 能调用 `/api/v1/health`；错误统一抛出，不静默失败。
+- **验收标准：** [x] 能调用 `/api/v1/health`；错误统一抛出，不静默失败。
 
 #### E4 Pinia Stores 骨架
 
 - **涉及范围：** `useCalendarStore`（当前年份、选中日期、缩放比例、画布平移位置——均为 UI 状态，与业务数据分离）、`useJournalStore` 占位。
-- **验收标准：** [ ] 状态独立；切换右侧内容不重置日历状态（`PRD §3.1.5`）。
+- **验收标准：** [x] 状态独立；切换右侧内容不重置日历状态（`PRD §3.1.5`）。
 
 #### E5 通用基础组件
 
 - **涉及范围：** `Button`（主/次/文本/图标，含 hover/active/disabled）、`IconButton`、`Dialog`/`Popover`、`Input`；集成 `lucide-vue-next`。
-- **验收标准：** [ ] 组件样式符合 `UI_DESIGN §5`，状态齐全，可复用。
+- **验收标准：** [x] 组件样式符合 `UI_DESIGN §5`，状态齐全，可复用。
 
 ---
 

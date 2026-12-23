@@ -1,0 +1,63 @@
+/* 设计 Token：颜色、字体、间距、圆角、阴影、布局尺寸。组件不得硬编码颜色/尺寸，统一引用这里的变量。 */
+:root {
+  /* 基础色板 —— 温暖编辑式极简（UI_DESIGN §2.2） */
+  --color-bg: #F7F5F0;
+  --color-surface: #FFFFFF;
+  --color-surface-secondary: #EEEAE3;
+  --color-text: #292824;
+  --color-text-secondary: #89867E;
+  --color-text-muted: #AAA59B;
+  --color-border: #D8D1C5;
+  --color-border-strong: #BEB5A8;
+  --color-accent: #A58E76;
+  --color-accent-hover: #907A64;
+  --color-danger: #B5655D;
+  --color-danger-soft-bg: #F5E8E6;
+  --color-danger-soft-border: #E0C4BF;
+  --color-overlay: rgba(41, 40, 36, 0.35);
+
+  /* 标记色 —— 低饱和，仅用于小面积日期标记（UI_DESIGN §2.3） */
+  --mark-terracotta: #C49A78;
+  --mark-sage: #A8B49D;
+  --mark-blue: #9EB3C5;
+  --mark-rose: #D9A5A0;
+  --mark-lavender: #B6A9C9;
+
+  /* 字体 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial,
+    sans-serif;
+
+  /* 字体层级 */
+  --text-display: 32px;
+  --text-page-title: 26px;
+  --text-section-title: 18px;
+  --text-body: 15px;
+  --text-secondary: 13px;
+  --text-caption: 12px;
+
+  /* 间距 */
+  --sp-xs: 4px;
+  --sp-sm: 8px;
+  --sp-md: 12px;
+  --sp-lg: 16px;
+  --sp-xl: 24px;
+  --sp-2xl: 32px;
+  --sp-3xl: 40px;
+
+  /* 圆角 */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+
+  /* 阴影 —— 轻量，符合极简调性 */
+  --shadow-sm: 0 1px 2px rgba(41, 40, 36, 0.06);
+  --shadow-md: 0 4px 12px rgba(41, 40, 36, 0.10);
+  --shadow-lg: 0 12px 40px rgba(41, 40, 36, 0.15);
+  --focus-ring: 0 0 0 2px rgba(165, 142, 118, 0.18);
+
+  /* 三栏布局初始尺寸（UI_DESIGN §4.2） */
+  --sidebar-width: 220px;
+  --journal-width: 380px;
+}

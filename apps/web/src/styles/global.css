@@ -1,0 +1,19 @@
+/* 全局样式入口：引入 token 与 reset，设置全局基础排版。 */
+@import './tokens.css';
+@import './reset.css';
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 统一键盘焦点可见性，满足可访问性。 */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
