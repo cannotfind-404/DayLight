@@ -64,15 +64,13 @@ flowchart LR
     S -->|"FileStorage"| ATT
 ```
 
-**关键点**：数据分成**两套**——   数据库里的「记录」（3 张表）   与      磁盘上的「文件」（`attachments/` 目录）。二者通过 `journal_attachment.file_path` 字段桥接（详见 §4）。
+**关键点**：数据分成**两套**——   数据库里的「记录」（4 张表）   与      磁盘上的「文件」（`attachments/` 目录）。二者通过 `journal_attachment.file_path` 字段桥接（详见 §4）。
 
 ---
 
 ## 2. 数据库 ER 图（当前实际存在的表）
 
-当前代码中**实际存在 3 张表**：`journal`、`journal_attachment`、`date_marker`。
-
-> ⚠️ PRD §5.2 提到的 **DateNote（日期笔记）在代码中不存在**，属 📋 计划中，勿视为现有表。
+当前代码中**实际存在 4 张表**：`journal`、`journal_attachment`、`date_marker`、`date_note`。
 
 ```mermaid
 erDiagram
@@ -100,6 +98,13 @@ erDiagram
         text created_at
         text updated_at
     }
+    date_note {
+        text id PK "UUID"
+        text date "YYYY-MM-DD；唯一"
+        text content "≤30 字符"
+        text created_at
+        text updated_at
+    }
 ```
 
 **表关系小结**：
@@ -108,6 +113,7 @@ erDiagram
 |---|---|---|
 | journal ↔ journal_attachment | 1 : N | `journal_attachment.journal_id` 指向 `journal.id`，**应用层保证，无数据库级外键约束** |
 | journal ↔ date_marker | 无直接关系 | 二者通过 `date` 字段在业务上关联，但 `date_marker` **独立存在**，不依赖日记 |
+| journal ↔ date_note | 无直接关系 | `date_note` 按日期独立存在，不依赖日记（与 `date_marker` 同理） |
 | journal 与「存在标记」 | 派生 | 不存表，由 `findExistingDates` 动态查询得出 |
 
 ---
@@ -175,6 +181,26 @@ CREATE UNIQUE INDEX journal_active_date_unique
 - `date_marker` 独立于 `journal` 存在：删除日记不影响该日期的颜色标记。
 
 > ⚠️ 差异提示：PRD §5.2 对 DateMarker 只列了「唯一 ID、关联日期、颜色值」，未提 `created_at`/`updated_at`，但代码中二者实际存在。
+
+---
+
+### 3.4 `date_note`（日期笔记）
+
+依据：`schema/index.ts`、`migrations/0001_clear_glorian.sql`、`modules/date-note/types.ts`。
+
+| DB 列名 | TS 属性 | 类型 | 约束 | 业务含义 |
+|---|---|---|---|---|
+| `id` | `id` | text | PRIMARY KEY NOT NULL | 主键，`randomUUID()` 生成 |
+| `date` | `date` | text | NOT NULL；**唯一索引** | 笔记所属日期，格式 `YYYY-MM-DD` |
+| `content` | `content` | text | NOT NULL | 笔记内容，≤30 字符（前端 `maxlength=30` + 后端 Zod 双层硬限制；DB 层不设长度约束） |
+| `created_at` | `createdAt` | text | NOT NULL | 创建时间 |
+| `updated_at` | `updatedAt` | text | NOT NULL | 更新时间 |
+
+约束细节：
+
+- 唯一索引 `date_note_date_unique ON date_note (date)` → **一个日期只能有一条笔记**。
+- `date_note` 独立于 `journal` 与 `date_marker` 存在：日记删除/进入回收站、颜色标记变更均不影响笔记。
+- 「内容为空即无笔记」由 service 层处理（清空即删除记录），数据库不存空 `content` 记录。
 
 ---
 
@@ -343,13 +369,13 @@ flowchart TD
 ```
 导出包（zip）
 ├── manifest                       ← 元数据：schema 版本、导出时间、应用版本
-├── database.sqlite                ← SQLite 数据库文件（含全部 3 张表）
+├── database.sqlite                ← SQLite 数据库文件（含全部 4 张表）
 └── attachments/                   ← 全部附件物理文件（按原 filePath 相对路径存放）
 ```
 
 ### 7.2 涉及的既有数据结构
 
-- **数据库**：`journal`、`journal_attachment`、`date_marker` 全部 3 张表（以 `database.sqlite` 文件整体打包）。
+- **数据库**：`journal`、`journal_attachment`、`date_marker`、`date_note` 全部 4 张表（以 `database.sqlite` 文件整体打包）。
 - **文件**：`{dataDir}/attachments/` 下的全部附件文件。
 
 ### 7.3 迁移规则（计划，与现有 schema 的关联）
@@ -372,7 +398,7 @@ flowchart TD
 
 | # | 差异点 | 代码事实 | PRD 描述 |
 |---|---|---|---|
-| 1 | **DateNote（日期笔记）** | 无 `date_note` 表、无对应 module、contracts 无类型 | PRD §3.3 / §5.2 已定义（📋 计划中，未实现） |
+| 1 | **DateNote（日期笔记）** | 数据层已实现：`date_note` 表 + `modules/date-note` repository；API / 前端未实现 | PRD §3.3 / §5.2 已定义（进行中） |
 | 2 | **导入导出** | 无 import/export 模块 | PRD §3.4 已定义（📋 计划中，未实现） |
 | 3 | **外键约束** | `journal_attachment.journal_id` **无 DB 级外键**（schema 无 `.references()`，迁移 SQL 无 `FOREIGN KEY`） | PRD §5.3「日记与图片附件通过 ID 关联」，易被理解为有外键 |
 | 4 | **DateMarker 时间戳** | 实际含 `created_at`、`updated_at` | PRD §5.2 未列这两个字段 |

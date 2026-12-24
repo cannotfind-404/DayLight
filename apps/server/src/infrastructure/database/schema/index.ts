@@ -43,10 +43,22 @@ export const dateMarker = sqliteTable('date_marker', {
   dateUnique: uniqueIndex('date_marker_date_unique').on(table.date),
 }));
 
+// 日期笔记：一个日期仅一条（date 唯一），content 非空，无软删除（与 date_marker 约束模式一致）。
+export const dateNote = sqliteTable('date_note', {
+  id: text('id').primaryKey(),
+  date: text('date').notNull(),
+  content: text('content').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (table) => ({
+  dateUnique: uniqueIndex('date_note_date_unique').on(table.date),
+}));
+
 export const schema = {
   journal,
   journalAttachment,
   dateMarker,
+  dateNote,
 };
 
 export type Schema = typeof schema;

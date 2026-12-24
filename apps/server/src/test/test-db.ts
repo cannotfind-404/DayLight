@@ -4,7 +4,7 @@ import type { AppDatabase } from '../infrastructure/database/client.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
 import { schema } from '../infrastructure/database/schema/index.js';
 
-const TABLES = ['journal_attachment', 'journal', 'date_marker'] as const;
+const TABLES = ['journal_attachment', 'journal', 'date_marker', 'date_note'] as const;
 
 export class TestDatabase {
   readonly sqlite: Database.Database;

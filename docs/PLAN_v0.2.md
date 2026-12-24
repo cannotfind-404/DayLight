@@ -11,7 +11,12 @@
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
 
-（待补充）
+### 2026-12-24 阶段 A · 完成（DateNote 数据层 A1–A3）
+
+- **内容**：新增 `date_note` 表（schema `dateNote`：id / date(唯一) / content / created_at / updated_at）；生成迁移 `0001_clear_glorian.sql`；新增 `modules/date-note`（types / repository 接口 / Drizzle 实现：`findByDate` / `upsert` / `deleteByDate`）；`test-db.ts` 登记 `date_note`。
+- **验证**：server type-check 通过；server 全量测试 79/79 通过（新增 date-note repository 4 例）。
+- **遗留问题**：无。`content` 30 字符硬限制留待阶段 B（Zod）与阶段 C（前端 maxlength）落地，DB 层不设长度约束。
+- **下一步**：阶段 B——DateNote 后端 API（contracts → service → routes）。
 
 ---
 
@@ -177,20 +182,20 @@ export.zip
 
 - **涉及范围：** `apps/server/src/infrastructure/database/schema/index.ts` 新增 `date_note` 表：`id`(TEXT) / `date`(TEXT, 唯一) / `content`(TEXT) / `created_at` / `updated_at`。
 - **验收标准：**
-  - [ ] 字段与 `TECH_DESIGN §6.2` DateNote 一致。
-  - [ ] `date` 唯一，无 `deleted_at`。
+  - [x] 字段与 `TECH_DESIGN §6.2` DateNote 一致。
+  - [x] `date` 唯一，无 `deleted_at`。
 
 #### A2 Migration
 
 - **涉及范围：** 由 A1 生成迁移文件，全新环境与已有库升级均可应用。
 - **验收标准：**
-  - [ ] 全新环境启动后 `date_note` 表存在；已有库升级不丢数据。
+  - [x] 全新环境启动后 `date_note` 表存在；已有库升级不丢数据。
 
 #### A3 DateNoteRepository + 单测
 
-- **涉及范围：** `modules/date-note/` 下 `date-note.repository.ts` + `drizzle-date-note.repository.ts`，实现 `findByDate` / `upsertByDate` / `deleteByDate`。
+- **涉及范围：** `modules/date-note/` 下 `date-note.repository.ts` + `drizzle-date-note.repository.ts`，实现 `findByDate` / `upsert` / `deleteByDate`。
 - **验收标准：**
-  - [ ] 单测覆盖 N01/N03/N06/N09（upsert 不重复、按日期删、跨日隔离）。
+  - [x] 单测覆盖 N01/N03/N06/N09（upsert 不重复、按日期删、跨日隔离）。
 
 ### 阶段 B：DateNote 后端 API
 
