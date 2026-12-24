@@ -11,6 +11,15 @@
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
 
+### 2026-12-24 阶段 B · 完成（DateNote 后端 API B1–B3）
+
+- **内容**：新增 `packages/contracts` date-note 契约（`UpsertDateNoteRequestSchema` `.max(30)`、`DateNoteSchema`）并导出；新增 `date-note.service.ts`（`getByDate` / `upsert` 空内容清空 / `deleteByDate`）与 `date-note.routes.ts`（GET/PUT/DELETE），在 `createApp` 挂载 `/api/v1/date-notes`。
+- **验证**：contracts type-check + 契约测试 38/38；server type-check + 测试 87/87 + 构建均通过。
+- **关键决策落地**：DELETE 不存在抛 `NotFoundError`；PUT 空内容返回 `ok(null)`；空内容判定 `content.trim() === ''`（仅空白也清空），非空不 trim 保留原文。
+- **说明**：N04（30 字符超长）由 B1 契约层 Zod 校验承担（contracts.test 覆盖 30/31 边界）；service 沿用「边界校验在路由层」既有模式，不重复校验。
+- **遗留问题**：无。
+- **下一步**：阶段 C——DateNote 前端（api client/store → 日历格展示 → 编辑区）。
+
 ### 2026-12-24 阶段 A · 完成（DateNote 数据层 A1–A3）
 
 - **内容**：新增 `date_note` 表（schema `dateNote`：id / date(唯一) / content / created_at / updated_at）；生成迁移 `0001_clear_glorian.sql`；新增 `modules/date-note`（types / repository 接口 / Drizzle 实现：`findByDate` / `upsert` / `deleteByDate`）；`test-db.ts` 登记 `date_note`。
@@ -205,19 +214,19 @@ export.zip
 
 - **涉及范围：** `packages/contracts` 新增 date-note 请求/响应 Zod schema 与类型，`content` 用 `.max(30)` 硬校验。
 - **验收标准：**
-  - [ ] 前后端共用同一套类型；Zod 拒绝 >30 字符（对应 N04）。
+  - [x] 前后端共用同一套类型；Zod 拒绝 >30 字符（对应 N04）。
 
 #### B2 DateNoteService
 
 - **涉及范围：** `date-note.service.ts`：upsert 语义（按 `date` 唯一）、内容为空即清空（删除）、30 字符校验。
 - **验收标准：**
-  - [ ] 单测覆盖 N03/N04/N05（upsert、超长拒绝、空即清空）。
+  - [x] 单测覆盖 N03/N04/N05（upsert、超长拒绝、空即清空）。
 
 #### B3 Routes + 装配
 
 - **涉及范围：** `date-note.routes.ts` + `createApp` 挂载 `/api/v1/date-notes`。
 - **验收标准：**
-  - [ ] `GET/PUT/DELETE` 行为符合 N01–N06；空内容 PUT 等价清空。
+  - [x] `GET/PUT/DELETE` 行为符合 N01–N06；空内容 PUT 等价清空。
 
 ### 阶段 C：DateNote 前端
 

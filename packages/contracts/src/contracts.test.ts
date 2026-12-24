@@ -7,6 +7,8 @@ import {
   MarkerColorSchema,
   UpsertDateMarkerRequestSchema,
   DateMarkerQuerySchema,
+  UpsertDateNoteRequestSchema,
+  DateNoteSchema,
   AttachmentSchema,
   DateStringSchema,
   IdSchema,
@@ -178,6 +180,42 @@ describe('contracts schemas', () => {
     });
     it('rejects a malformed from', () => {
       expect(DateMarkerQuerySchema.safeParse({ from: 'bad' }).success).toBe(false);
+    });
+  });
+
+  describe('UpsertDateNoteRequestSchema', () => {
+    it('accepts content within 30 chars', () => {
+      expect(UpsertDateNoteRequestSchema.safeParse({ content: 'a'.repeat(30) }).success).toBe(true);
+    });
+    it('accepts empty content (clear semantics handled by service)', () => {
+      expect(UpsertDateNoteRequestSchema.safeParse({ content: '' }).success).toBe(true);
+    });
+    it('rejects content exceeding 30 chars', () => {
+      expect(UpsertDateNoteRequestSchema.safeParse({ content: 'a'.repeat(31) }).success).toBe(
+        false,
+      );
+    });
+    it('rejects missing content', () => {
+      expect(UpsertDateNoteRequestSchema.safeParse({}).success).toBe(false);
+    });
+  });
+
+  describe('DateNoteSchema', () => {
+    const valid = {
+      id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      date: '2026-12-22',
+      content: 'hello',
+      createdAt: '2026-12-22T00:00:00.000Z',
+      updatedAt: '2026-12-22T00:00:00.000Z',
+    };
+    it('accepts a valid note', () => {
+      expect(DateNoteSchema.safeParse(valid).success).toBe(true);
+    });
+    it('rejects a bad id', () => {
+      expect(DateNoteSchema.safeParse({ ...valid, id: 'not-a-uuid' }).success).toBe(false);
+    });
+    it('rejects a bad date', () => {
+      expect(DateNoteSchema.safeParse({ ...valid, date: '2026/12/22' }).success).toBe(false);
     });
   });
 

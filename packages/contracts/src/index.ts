@@ -45,6 +45,9 @@ export type {
   DateMarkerQuery,
 } from './date-marker.js';
 
+export { UpsertDateNoteRequestSchema, DateNoteSchema } from './date-note.js';
+export type { UpsertDateNoteRequest, DateNote } from './date-note.js';
+
 export { AttachmentSchema, CreateAttachmentRequestSchema } from './attachment.js';
 export type { Attachment, CreateAttachmentRequest } from './attachment.js';
 

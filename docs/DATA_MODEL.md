@@ -398,7 +398,7 @@ flowchart TD
 
 | # | 差异点 | 代码事实 | PRD 描述 |
 |---|---|---|---|
-| 1 | **DateNote（日期笔记）** | 数据层已实现：`date_note` 表 + `modules/date-note` repository；API / 前端未实现 | PRD §3.3 / §5.2 已定义（进行中） |
+| 1 | **DateNote（日期笔记）** | 数据层 + 后端 API 已实现：`date_note` 表、repository、service、routes（`/api/v1/date-notes/:date`）；前端未实现 | PRD §3.3 / §5.2 已定义（进行中） |
 | 2 | **导入导出** | 无 import/export 模块 | PRD §3.4 已定义（📋 计划中，未实现） |
 | 3 | **外键约束** | `journal_attachment.journal_id` **无 DB 级外键**（schema 无 `.references()`，迁移 SQL 无 `FOREIGN KEY`） | PRD §5.3「日记与图片附件通过 ID 关联」，易被理解为有外键 |
 | 4 | **DateMarker 时间戳** | 实际含 `created_at`、`updated_at` | PRD §5.2 未列这两个字段 |
@@ -423,6 +423,9 @@ flowchart TD
 | GET | `/api/v1/date-markers` | 区间内颜色标记 | `findByRange` |
 | PUT | `/api/v1/date-markers/:date` | 设置/更新颜色 | `upsert` |
 | DELETE | `/api/v1/date-markers/:date` | 删除颜色 | `deleteByDate` |
+| GET | `/api/v1/date-notes/:date` | 获取日期笔记 | `getByDate` |
+| PUT | `/api/v1/date-notes/:date` | 创建/更新笔记（空即清空） | `upsert` |
+| DELETE | `/api/v1/date-notes/:date` | 删除笔记 | `deleteByDate` |
 | POST | `/api/v1/attachments` | 上传附件（multipart） | `upload` |
 | GET | `/api/v1/attachments/:id` | 读取附件内容 | `read` |
 | DELETE | `/api/v1/attachments/:id` | 删除附件 | `delete` |

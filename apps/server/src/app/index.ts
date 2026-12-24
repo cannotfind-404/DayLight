@@ -9,6 +9,9 @@ import { createRecycleBinRouter } from '../modules/journal/recycle-bin.routes.js
 import { DrizzleDateMarkerRepository } from '../modules/date-marker/drizzle-date-marker.repository.js';
 import { DateMarkerService } from '../modules/date-marker/date-marker.service.js';
 import { createDateMarkerRouter } from '../modules/date-marker/date-marker.routes.js';
+import { DrizzleDateNoteRepository } from '../modules/date-note/drizzle-date-note.repository.js';
+import { DateNoteService } from '../modules/date-note/date-note.service.js';
+import { createDateNoteRouter } from '../modules/date-note/date-note.routes.js';
 import { LocalFileStorage } from '../infrastructure/storage/local-file-storage.js';
 import { DrizzleJournalAttachmentRepository } from '../modules/attachment/drizzle-attachment.repository.js';
 import { AttachmentService } from '../modules/attachment/attachment.service.js';
@@ -44,6 +47,10 @@ export function createApp(db: AppDatabase, attachmentsDir: string, dataDir: stri
   const dateMarkerRepo = new DrizzleDateMarkerRepository(db);
   const dateMarkerService = new DateMarkerService(dateMarkerRepo);
   app.use('/api/v1/date-markers', createDateMarkerRouter(dateMarkerService));
+
+  const dateNoteRepo = new DrizzleDateNoteRepository(db);
+  const dateNoteService = new DateNoteService(dateNoteRepo);
+  app.use('/api/v1/date-notes', createDateNoteRouter(dateNoteService));
 
   const attachmentService = new AttachmentService(attachmentRepo, attachmentStorage, journalRepo);
   app.use('/api/v1/attachments', createAttachmentRouter(attachmentService));
