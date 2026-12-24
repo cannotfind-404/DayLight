@@ -16,13 +16,18 @@ import { LocalFileStorage } from '../infrastructure/storage/local-file-storage.j
 import { DrizzleJournalAttachmentRepository } from '../modules/attachment/drizzle-attachment.repository.js';
 import { AttachmentService } from '../modules/attachment/attachment.service.js';
 import { createAttachmentRouter } from '../modules/attachment/attachment.routes.js';
+import { ExportService } from '../modules/data-transfer/export.service.js';
+import { createExportRouter } from '../modules/data-transfer/export.routes.js';
+import type { SqliteConnection } from '../infrastructure/backup/snapshot.js';
+import type { DataPaths } from './paths.js';
 
 // 应用版本：与 package.json 对齐，供 /api/v1/system/info 返回（v0.1 暂用常量，后续可改为读取构建注入值）
 const APP_VERSION = '0.1.0';
 
-// 创建 Express 应用；dataDir 仅用于系统信息展示，attachmentsDir 用于附件读写
-export function createApp(db: AppDatabase, attachmentsDir: string, dataDir: string) {
+// 创建 Express 应用；paths 提供数据目录（系统信息展示、附件读写、导出打包）
+export function createApp(db: AppDatabase, sqlite: SqliteConnection, paths: DataPaths) {
   const app = express();
+  const { attachmentsDir, dataDir } = paths;
 
   app.use(express.json());
   app.use(requestId);
@@ -54,6 +59,10 @@ export function createApp(db: AppDatabase, attachmentsDir: string, dataDir: stri
 
   const attachmentService = new AttachmentService(attachmentRepo, attachmentStorage, journalRepo);
   app.use('/api/v1/attachments', createAttachmentRouter(attachmentService));
+
+  // 导出：GET /api/v1/export 直接返回 zip 附件下载
+  const exportService = new ExportService(sqlite, paths, APP_VERSION);
+  app.use('/api/v1/export', createExportRouter(exportService));
 
   app.use(notFound);
   app.use(errorHandler);

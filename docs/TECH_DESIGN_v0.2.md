@@ -818,7 +818,7 @@ server/
 
 ```text
 export.zip
-├── manifest              # schema 版本、应用版本、导出时间
+├── manifest              # 格式版本 formatVersion、应用版本、导出时间（与数据库 migration 版本无关）
 ├── database.sqlite       # SQLite 数据库文件（全部表整体打包）
 └── attachments/          # 附件物理文件（按原 filePath 相对路径存放）
 ```

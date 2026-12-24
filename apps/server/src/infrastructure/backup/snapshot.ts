@@ -32,8 +32,8 @@ export interface BackupInfo {
   attachmentsDir: string;
 }
 
-// 把任意错误统一包装为 StorageError，保留原始错误信息供排查
-function toStorageError(err: unknown, context: string): StorageError {
+// 把任意错误统一包装为 StorageError，保留原始错误信息供排查（导出流程复用）
+export function toStorageError(err: unknown, context: string): StorageError {
   if (err instanceof StorageError) return err;
   const message = (err as Error)?.message ?? String(err);
   return new StorageError(`${context}: ${message}`);
@@ -120,7 +120,8 @@ export function inspectDatabaseFile(databaseFile: string): string[] {
 }
 
 // 递归复制目录内容到目标目录（逐项复制，避免依赖 cp 对「目标已存在」的歧义行为）
-function copyDirectoryContents(sourceDir: string, targetDir: string): void {
+// 备份与导出打包复用
+export function copyDirectoryContents(sourceDir: string, targetDir: string): void {
   mkdirSync(targetDir, { recursive: true });
   if (!existsSync(sourceDir)) return;
   for (const entry of readdirSync(sourceDir)) {
@@ -148,7 +149,7 @@ export async function createBackup(
     copyDirectoryContents(paths.attachmentsDir, stagingAttachments);
 
     // 一致性校验：快照数据库引用的每个附件都必须已在备份内，否则该备份无法还原
-    const { referenced, missing } = inspectBackupContents(stagingDatabase, stagingAttachments);
+    const { attachments, missing } = inspectBackupContents(stagingDatabase, stagingAttachments);
     if (missing.length > 0) {
       throw new StorageError(
         `backup incomplete: ${missing.length} attachment file(s) missing, first: ${missing[0]}`,
@@ -157,7 +158,7 @@ export async function createBackup(
 
     const backupDir = uniqueBackupDir(paths.backupsDir, backupTimestamp(options.now ?? new Date()));
     renameSync(stagingDir, backupDir);
-    logger.info('backup_created', { backupDir, attachments: referenced });
+    logger.info('backup_created', { backupDir, attachments: attachments.length });
 
     return {
       backupDir,
@@ -255,19 +256,19 @@ function removeSqliteSidecars(databaseFile: string): void {
 
 // 校验一个「数据库 + 附件目录」组合是否自洽：
 // 数据库必须完整可读，且它引用的每个附件都必须真实存在于附件目录内。
-// 备份创建（校验备份可用）与还原前校验（校验备份完整）共用
-function inspectBackupContents(
+// 备份创建（校验备份可用）、还原前校验（校验备份完整）与导出（校验附件齐备）共用
+export function inspectBackupContents(
   databaseFile: string,
   attachmentsDir: string,
-): { referenced: number; missing: string[] } {
-  let referenced: string[];
+): { attachments: string[]; missing: string[] } {
+  let attachments: string[];
   try {
-    referenced = inspectDatabaseFile(databaseFile);
+    attachments = inspectDatabaseFile(databaseFile);
   } finally {
     removeSqliteSidecars(databaseFile);
   }
-  const missing = referenced.filter((filePath) => !existsSync(join(attachmentsDir, filePath)));
-  return { referenced: referenced.length, missing };
+  const missing = attachments.filter((filePath) => !existsSync(join(attachmentsDir, filePath)));
+  return { attachments, missing };
 }
 
 // 从备份还原到导入前状态

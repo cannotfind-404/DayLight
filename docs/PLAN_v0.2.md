@@ -1,7 +1,7 @@
 # Daylight v0.2 开发计划（PLAN.md）
 
 > **版本：** v0.2
-> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1 已完成待验收，下一步 D2 导出）
+> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1 已验收，D2 已完成待验收，下一步 D3 导入）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.2.md` / `docs/TECH_DESIGN_v0.2.md` / `docs/UI_DESIGN_v0.2.md` / `docs/DATA_MODEL.md`
 > **核心目标：** 在 v0.1 基础上实现 DateNote（日期笔记）与全量数据导入/导出。
 
@@ -10,6 +10,21 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-24 阶段 D2 · 完成待验收（导出）
+
+- **内容**：
+  - `app/paths.ts` 新增 `exportsDir`（`data/exports/` 启动即建），仅作临时生成目录：导出完成后（含客户端中断）立即删除 zip，不长期保留历史数据包。
+  - 新增 `infrastructure/backup/manifest.ts`：数据包格式契约 `EXPORT_FORMAT_VERSION = 1` 与 `ExportManifestSchema`（`formatVersion` / `appVersion` / `exportedAt`）；格式版本独立于数据库 migration，不随 schema 演进。
+  - 新增 `infrastructure/backup/export.ts` 的 `createExportZip`：复用 D1 原语（`snapshotDatabase` 一致性快照 → `copyDirectoryContents` 收集附件 → `inspectBackupContents` 一致性校验 → yazl 流式打包 `manifest` / `database.sqlite` / `attachments/` → 临时 zip + rename 提交）。
+  - 附件缺失时导出**明确失败**（`StorageError: export incomplete`），不产出「看起来完整」的残缺包；失败清理暂存目录与未完成 zip。
+  - 新增 `modules/data-transfer/export.service.ts` 与 `export.routes.ts`：`GET /api/v1/export` 返回 zip 附件下载，下载结束即清理临时 zip。
+  - `inspectBackupContents` 由「返回附件数量」改为「返回附件清单」，备份日志与导出打包共用同一份清单。
+  - `createApp` 签名由 `(db, attachmentsDir, dataDir)` 改为 `(db, sqlite, paths)`：导出需要 SQLite 句柄做一致性快照，唯一调用方 `index.ts` 已同步。
+- **验证**：server 与全量 type-check 通过；`npm run build -w @daylight/server` 通过；全量测试 18 文件 / 192 例通过（新增 `export.test.ts` E01–E08 共 8 例 + `export.routes.test.ts` 2 例）。
+- **关键决策落地**：导出全程只读，源库源附件不被修改；只导出「库内引用」的附件，孤儿文件不进包；回收站日记（`deleted_at` 非空）一并导出；`id` 与 `filePath` 原样保留；同一秒重复导出由文件名序号避免覆盖。
+- **遗留问题**：导出与 D1 备份共用同一并发前置条件（快照与附件复制之间存在时间差），需由 D3 的请求阻断保证期间无写操作；`exports/` 中超过 1 小时的 `.staging-*` / `.tmp-*` 残留会在下次导出开始时清理。
+- **下一步**：D3 导入（待 D2 验收确认后开始）。
 
 ### 2026-12-24 阶段 D1 · 完成待验收（备份 / 还原原语）
 
@@ -70,7 +85,7 @@
 
 ```text
 export.zip
-├── manifest          # 元数据：schema 版本、应用版本、导出时间
+├── manifest          # 元数据：格式版本 formatVersion、应用版本、导出时间（不使用 migration 数量作为版本）
 ├── database.sqlite   # 整个 SQLite 数据库文件（全部表整体打包，不做逐条序列化）
 └── attachments/      # 附件物理文件（按原 filePath 相对路径存放）
 ```
@@ -298,7 +313,7 @@ export.zip
 
 - **涉及范围：** 一致性快照 → 打包 `manifest` / `database.sqlite` / `attachments/` → 原子落盘（临时文件 + rename）。新增 `exports/` 作为临时生成目录（`DataPaths.exportsDir`），导出完成后清理。
 - **验收标准：**
-  - [ ] E01–E08（空库、多图、回收站、特殊字符、中断、重复导出）。
+  - [x] E01–E08（空库、多图、回收站、特殊字符、中断、重复导出）。
 
 #### D3 导入
 
