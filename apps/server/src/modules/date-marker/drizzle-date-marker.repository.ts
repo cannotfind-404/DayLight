@@ -1,6 +1,7 @@
 import { asc, between, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from '../../infrastructure/database/client.js';
+import type { DatabaseProvider } from '../../infrastructure/database/provider.js';
 import { dateMarker } from '../../infrastructure/database/schema/index.js';
 import type { DateMarkerRepository } from './date-marker.repository.js';
 import type { DateMarker, UpsertDateMarkerInput } from './types.js';
@@ -10,7 +11,11 @@ function nowIso(): string {
 }
 
 export class DrizzleDateMarkerRepository implements DateMarkerRepository {
-  constructor(private readonly db: AppDatabase) {}
+  constructor(private readonly provider: DatabaseProvider) {}
+
+  private get db(): AppDatabase {
+    return this.provider.db;
+  }
 
   async findByDate(date: string): Promise<DateMarker | null> {
     const row = await this.db.query.dateMarker.findFirst({

@@ -8,7 +8,7 @@ describe('DrizzleDateMarkerRepository', () => {
 
   beforeAll(() => {
     tdb = new TestDatabase();
-    repo = new DrizzleDateMarkerRepository(tdb.db);
+    repo = new DrizzleDateMarkerRepository(tdb.provider);
   });
 
   afterAll(() => tdb.close());

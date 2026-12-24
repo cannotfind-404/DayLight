@@ -1,6 +1,7 @@
 import { and, asc, between, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from '../../infrastructure/database/client.js';
+import type { DatabaseProvider } from '../../infrastructure/database/provider.js';
 import { journal } from '../../infrastructure/database/schema/index.js';
 import { UniqueConstraintError } from '../../shared/errors.js';
 import type { JournalRepository } from './journal.repository.js';
@@ -19,7 +20,11 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 export class DrizzleJournalRepository implements JournalRepository {
-  constructor(private readonly db: AppDatabase) {}
+  constructor(private readonly provider: DatabaseProvider) {}
+
+  private get db(): AppDatabase {
+    return this.provider.db;
+  }
 
   async findByDate(date: string): Promise<Journal | null> {
     const row = await this.db.query.journal.findFirst({

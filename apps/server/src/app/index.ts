@@ -1,7 +1,8 @@
 import express from 'express';
 import { ok } from '@daylight/contracts';
-import type { AppDatabase } from '../infrastructure/database/client.js';
-import { requestId, requestLogger, notFound, errorHandler } from './middleware.js';
+import { requestId, requestLogger, notFound, errorHandler, createGateMiddleware } from './middleware.js';
+import { RequestGate } from './request-gate.js';
+import type { DatabaseProvider } from '../infrastructure/database/provider.js';
 import { DrizzleJournalRepository } from '../modules/journal/drizzle-journal.repository.js';
 import { JournalService } from '../modules/journal/journal.service.js';
 import { createJournalRouter } from '../modules/journal/journal.routes.js';
@@ -18,21 +19,23 @@ import { AttachmentService } from '../modules/attachment/attachment.service.js';
 import { createAttachmentRouter } from '../modules/attachment/attachment.routes.js';
 import { ExportService } from '../modules/data-transfer/export.service.js';
 import { createExportRouter } from '../modules/data-transfer/export.routes.js';
-import type { SqliteConnection } from '../infrastructure/backup/snapshot.js';
 import type { DataPaths } from './paths.js';
 
 // 应用版本：与 package.json 对齐，供 /api/v1/system/info 返回（v0.1 暂用常量，后续可改为读取构建注入值）
 const APP_VERSION = '0.1.0';
 
-// 创建 Express 应用；paths 提供数据目录（系统信息展示、附件读写、导出打包）
-export function createApp(db: AppDatabase, sqlite: SqliteConnection, paths: DataPaths) {
+// 创建 Express 应用；provider 统一管理当前数据库连接（导入换库后 Repository/Service 自动使用新连接），
+// paths 提供数据目录（系统信息展示、附件读写、导出打包）
+export function createApp(provider: DatabaseProvider, paths: DataPaths) {
   const app = express();
+  const gate = new RequestGate();
   const { attachmentsDir, dataDir } = paths;
 
   app.use(express.json());
   app.use(requestId);
   app.use(requestLogger);
 
+  // 健康检查 / 系统信息：始终可用（不属于业务数据请求，导入阻断期间仍可探活）
   app.get('/api/v1/health', (_req, res) => {
     res.json(ok({ status: 'ok' }));
   });
@@ -42,27 +45,30 @@ export function createApp(db: AppDatabase, sqlite: SqliteConnection, paths: Data
     res.json(ok({ appName: 'Daylight', version: APP_VERSION, dataDir }));
   });
 
-  const journalRepo = new DrizzleJournalRepository(db);
-  const attachmentRepo = new DrizzleJournalAttachmentRepository(db);
+  // 导出 / 导入：挂在门禁之外，自身请求不计入等待排空；通过 gate 与业务请求互斥
+  const exportService = new ExportService(provider, paths, APP_VERSION);
+  app.use('/api/v1/export', createExportRouter(exportService, gate));
+
+  // 请求门禁：导入/导出维护期间阻断业务请求（写请求在导出期间、全部请求在导入期间返回 503）
+  app.use(createGateMiddleware(gate));
+
+  const journalRepo = new DrizzleJournalRepository(provider);
+  const attachmentRepo = new DrizzleJournalAttachmentRepository(provider);
   const attachmentStorage = new LocalFileStorage(attachmentsDir);
   const journalService = new JournalService(journalRepo, attachmentRepo, attachmentStorage);
   app.use('/api/v1/journals', createJournalRouter(journalService));
   app.use('/api/v1/recycle-bin', createRecycleBinRouter(journalService));
 
-  const dateMarkerRepo = new DrizzleDateMarkerRepository(db);
+  const dateMarkerRepo = new DrizzleDateMarkerRepository(provider);
   const dateMarkerService = new DateMarkerService(dateMarkerRepo);
   app.use('/api/v1/date-markers', createDateMarkerRouter(dateMarkerService));
 
-  const dateNoteRepo = new DrizzleDateNoteRepository(db);
+  const dateNoteRepo = new DrizzleDateNoteRepository(provider);
   const dateNoteService = new DateNoteService(dateNoteRepo);
   app.use('/api/v1/date-notes', createDateNoteRouter(dateNoteService));
 
   const attachmentService = new AttachmentService(attachmentRepo, attachmentStorage, journalRepo);
   app.use('/api/v1/attachments', createAttachmentRouter(attachmentService));
-
-  // 导出：GET /api/v1/export 直接返回 zip 附件下载
-  const exportService = new ExportService(sqlite, paths, APP_VERSION);
-  app.use('/api/v1/export', createExportRouter(exportService));
 
   app.use(notFound);
   app.use(errorHandler);

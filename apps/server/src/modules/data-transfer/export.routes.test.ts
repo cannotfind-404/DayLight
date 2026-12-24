@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolvePaths, type DataPaths } from '../../app/paths.js';
 import { createApp } from '../../app/index.js';
 import { createDb, type DbHandle } from '../../infrastructure/database/client.js';
+import { DatabaseProvider } from '../../infrastructure/database/provider.js';
 import { runMigrations } from '../../infrastructure/database/migrate.js';
 
 const TIMESTAMP = '2026-01-01T00:00:00.000Z';
@@ -51,7 +52,7 @@ describe('export route', () => {
     mkdirSync(join(paths.attachmentsDir, '2026', '01'), { recursive: true });
     writeFileSync(join(paths.attachmentsDir, ATTACHMENT_PATH), 'image');
 
-    const app = createApp(handle.db, handle.sqlite, paths);
+    const app = createApp(new DatabaseProvider(handle), paths);
     server = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const address = server.address();

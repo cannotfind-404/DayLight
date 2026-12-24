@@ -56,8 +56,8 @@ describe('JournalService', () => {
     tdb = new TestDatabase();
     tmpDir = mkdtempSync(join(tmpdir(), 'daylight-jrn-svc-'));
     storage = new LocalFileStorage(tmpDir);
-    journalRepo = new DrizzleJournalRepository(tdb.db);
-    attachmentRepo = new DrizzleJournalAttachmentRepository(tdb.db);
+    journalRepo = new DrizzleJournalRepository(tdb.provider);
+    attachmentRepo = new DrizzleJournalAttachmentRepository(tdb.provider);
     service = new JournalService(journalRepo, attachmentRepo, storage);
   });
 
@@ -255,7 +255,7 @@ describe('JournalService', () => {
     await service.softDelete(journal.id);
 
     const failingService = new JournalService(
-      new ThrowingHardDeleteJournalRepo(tdb.db),
+      new ThrowingHardDeleteJournalRepo(tdb.provider),
       attachmentRepo,
       storage,
     );

@@ -8,7 +8,7 @@ describe('DrizzleJournalAttachmentRepository', () => {
 
   beforeAll(() => {
     tdb = new TestDatabase();
-    repo = new DrizzleJournalAttachmentRepository(tdb.db);
+    repo = new DrizzleJournalAttachmentRepository(tdb.provider);
   });
 
   afterAll(() => tdb.close());

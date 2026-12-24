@@ -1,6 +1,7 @@
 import { asc, between, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from '../../infrastructure/database/client.js';
+import type { DatabaseProvider } from '../../infrastructure/database/provider.js';
 import { dateNote } from '../../infrastructure/database/schema/index.js';
 import type { DateNoteRepository } from './date-note.repository.js';
 import type { DateNote, UpsertDateNoteInput } from './types.js';
@@ -12,7 +13,11 @@ function nowIso(): string {
 
 // Drizzle（SQLite）实现：与 date-marker 的 DrizzleDateMarkerRepository 结构对齐，无额外业务逻辑。
 export class DrizzleDateNoteRepository implements DateNoteRepository {
-  constructor(private readonly db: AppDatabase) {}
+  constructor(private readonly provider: DatabaseProvider) {}
+
+  private get db(): AppDatabase {
+    return this.provider.db;
+  }
 
   // 按日期查询笔记，无则返回 null。
   async findByDate(date: string): Promise<DateNote | null> {

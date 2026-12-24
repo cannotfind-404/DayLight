@@ -10,7 +10,7 @@ describe('DateMarkerService', () => {
 
   beforeAll(() => {
     tdb = new TestDatabase();
-    service = new DateMarkerService(new DrizzleDateMarkerRepository(tdb.db));
+    service = new DateMarkerService(new DrizzleDateMarkerRepository(tdb.provider));
   });
 
   afterAll(() => tdb.close());

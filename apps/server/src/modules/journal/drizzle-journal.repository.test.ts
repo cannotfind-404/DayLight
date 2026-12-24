@@ -9,7 +9,7 @@ describe('DrizzleJournalRepository', () => {
 
   beforeAll(() => {
     tdb = new TestDatabase();
-    repo = new DrizzleJournalRepository(tdb.db);
+    repo = new DrizzleJournalRepository(tdb.provider);
   });
 
   afterAll(() => tdb.close());

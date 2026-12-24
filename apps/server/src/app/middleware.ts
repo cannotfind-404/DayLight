@@ -5,9 +5,10 @@ import type {
   NextFunction,
   ErrorRequestHandler,
 } from 'express';
-import { fail } from '@daylight/contracts';
+import { fail, ErrorCode } from '@daylight/contracts';
 import { isAppError, InternalError } from '../shared/errors.js';
 import { logger } from '../shared/logger.js';
+import type { RequestGate } from './request-gate.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -32,6 +33,22 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
     });
   });
   next();
+}
+
+export function createGateMiddleware(gate: RequestGate) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (gate.isBlocked(req.method)) {
+      res
+        .status(503)
+        .json(fail(ErrorCode.SERVICE_UNAVAILABLE, 'service temporarily unavailable during data maintenance'));
+      return;
+    }
+    // finish / close 任一触发即扣减；begin 返回幂等释放函数，二者都触发也只扣减一次
+    const release = gate.begin(req.method);
+    res.once('finish', release);
+    res.once('close', release);
+    next();
+  };
 }
 
 export function notFound(req: Request, res: Response): void {

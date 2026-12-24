@@ -3,19 +3,19 @@
 import { rmSync } from 'node:fs';
 import type { DataPaths } from '../../app/paths.js';
 import { createExportZip, type ExportResult } from '../../infrastructure/backup/export.js';
-import type { SqliteConnection } from '../../infrastructure/backup/snapshot.js';
+import type { DatabaseProvider } from '../../infrastructure/database/provider.js';
 import { logger } from '../../shared/logger.js';
 
 export class ExportService {
   constructor(
-    private readonly sqlite: SqliteConnection,
+    private readonly provider: DatabaseProvider,
     private readonly paths: DataPaths,
     private readonly appVersion: string,
   ) {}
 
   // 生成全量数据包（导出期间要求无并发写，由请求层串行化保证）
   async export(): Promise<ExportResult> {
-    return createExportZip(this.sqlite, this.paths, { appVersion: this.appVersion });
+    return createExportZip(this.provider.sqlite, this.paths, { appVersion: this.appVersion });
   }
 
   // 删除临时 zip：正常下载结束与客户端中断都会调用，因此必须可重复执行

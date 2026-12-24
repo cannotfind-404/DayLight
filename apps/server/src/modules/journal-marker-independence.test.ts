@@ -10,8 +10,8 @@ describe('journal ↔ date-marker independence', () => {
 
   beforeAll(() => {
     tdb = new TestDatabase();
-    journals = new DrizzleJournalRepository(tdb.db);
-    markers = new DrizzleDateMarkerRepository(tdb.db);
+    journals = new DrizzleJournalRepository(tdb.provider);
+    markers = new DrizzleDateMarkerRepository(tdb.provider);
   });
 
   afterAll(() => tdb.close());

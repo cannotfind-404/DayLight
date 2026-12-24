@@ -10,7 +10,7 @@ describe('DrizzleDateNoteRepository', () => {
   // 所有用例共享一个内存库实例；每个用例前重置全部表，避免相互污染。
   beforeAll(() => {
     tdb = new TestDatabase();
-    repo = new DrizzleDateNoteRepository(tdb.db);
+    repo = new DrizzleDateNoteRepository(tdb.provider);
   });
 
   afterAll(() => tdb.close());

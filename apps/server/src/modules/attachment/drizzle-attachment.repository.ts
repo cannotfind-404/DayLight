@@ -1,6 +1,7 @@
 import { asc, count, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from '../../infrastructure/database/client.js';
+import type { DatabaseProvider } from '../../infrastructure/database/provider.js';
 import { journalAttachment } from '../../infrastructure/database/schema/index.js';
 import type { JournalAttachmentRepository } from './attachment.repository.js';
 import type { CreateAttachmentInput, JournalAttachment } from './types.js';
@@ -10,7 +11,11 @@ function nowIso(): string {
 }
 
 export class DrizzleJournalAttachmentRepository implements JournalAttachmentRepository {
-  constructor(private readonly db: AppDatabase) {}
+  constructor(private readonly provider: DatabaseProvider) {}
+
+  private get db(): AppDatabase {
+    return this.provider.db;
+  }
 
   async findById(id: string): Promise<JournalAttachment | null> {
     const row = await this.db.query.journalAttachment.findFirst({

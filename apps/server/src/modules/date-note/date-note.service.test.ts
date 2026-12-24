@@ -11,7 +11,7 @@ describe('DateNoteService', () => {
 
   beforeAll(() => {
     tdb = new TestDatabase();
-    service = new DateNoteService(new DrizzleDateNoteRepository(tdb.db));
+    service = new DateNoteService(new DrizzleDateNoteRepository(tdb.provider));
   });
 
   afterAll(() => tdb.close());

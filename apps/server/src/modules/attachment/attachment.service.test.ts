@@ -75,8 +75,8 @@ describe('AttachmentService', () => {
     tdb = new TestDatabase();
     tmpDir = mkdtempSync(join(tmpdir(), 'daylight-att-svc-'));
     storage = new LocalFileStorage(tmpDir);
-    journalRepo = new DrizzleJournalRepository(tdb.db);
-    attachmentRepo = new DrizzleJournalAttachmentRepository(tdb.db);
+    journalRepo = new DrizzleJournalRepository(tdb.provider);
+    attachmentRepo = new DrizzleJournalAttachmentRepository(tdb.provider);
     service = new AttachmentService(attachmentRepo, storage, journalRepo);
   });
 
