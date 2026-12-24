@@ -8,6 +8,8 @@ export interface DataPaths {
   databaseFile: string;
   attachmentsDir: string;
   logsDir: string;
+  // 导入前自动备份目录：backups/{时间戳}/，导入与中断恢复共用
+  backupsDir: string;
 }
 
 export function resolvePaths(config: AppConfig): DataPaths {
@@ -18,8 +20,16 @@ export function resolvePaths(config: AppConfig): DataPaths {
     databaseFile: join(dataDir, 'database', 'daylight.db'),
     attachmentsDir: join(dataDir, 'attachments'),
     logsDir: join(dataDir, 'logs'),
+    backupsDir: join(dataDir, 'backups'),
   };
-  for (const dir of [paths.dataDir, paths.databaseDir, paths.attachmentsDir, paths.logsDir]) {
+  const eagerDirs = [
+    paths.dataDir,
+    paths.databaseDir,
+    paths.attachmentsDir,
+    paths.logsDir,
+    paths.backupsDir,
+  ];
+  for (const dir of eagerDirs) {
     mkdirSync(dir, { recursive: true });
   }
   return paths;

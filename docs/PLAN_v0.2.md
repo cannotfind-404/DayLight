@@ -1,7 +1,7 @@
 # Daylight v0.2 开发计划（PLAN.md）
 
 > **版本：** v0.2
-> **状态：** 制定中（当前进度：A/B/C 阶段已完成，下一步 D 导入导出后端）
+> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1 已完成待验收，下一步 D2 导出）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.2.md` / `docs/TECH_DESIGN_v0.2.md` / `docs/UI_DESIGN_v0.2.md` / `docs/DATA_MODEL.md`
 > **核心目标：** 在 v0.1 基础上实现 DateNote（日期笔记）与全量数据导入/导出。
 
@@ -10,6 +10,20 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-24 阶段 D1 · 完成待验收（备份 / 还原原语）
+
+- **内容**：
+  - `app/paths.ts` 仅新增 `backupsDir`（`data/backups/` 启动即建）。`exports/` 留给 D2、`.import-tmp/` 与 `import-in-progress.json` 留给 D3，不在 D1 创建用不到的目录。
+  - 新增 `infrastructure/backup/snapshot.ts`：`snapshotDatabase`（WAL checkpoint + better-sqlite3 `.backup()` 生成一致快照）、`createBackup`（快照 → 复制附件 → 一致性校验 → 暂存目录 rename 提交）、`inspectDatabaseFile`（只读打开 + `PRAGMA integrity_check` + 返回附件清单并校验相对路径安全）、`restoreFromBackup`（校验备份 → 库「临时文件 + rename」原子替换并清除旧 WAL/SHM/回滚日志 → 附件「暂存目录 + 两次 rename」切换）。
+  - 失败一律抛 `StorageError` 并清理暂存目录；备份目录全程只读，还原可重复执行。
+  - **并发前置条件写进函数注释**：`createBackup` 要求调用方保证期间无并发写（快照与附件复制存在时间差）；`restoreFromBackup` 要求调用方先关闭连接、期间无请求读写正式目录、返回后重新打开。
+  - **附件切换改为「先备好、再 rename」**：复制失败时正式目录完全不受影响；切换失败则把旧目录放回原位，避免留下半套数据。
+  - **修正只读校验的副作用**：只读打开 WAL 模式的库会在库文件旁生成 `-wal`/`-shm`，校验后立即清除，保证备份目录内容稳定、不被写入。
+- **验证**：server type-check 通过；全量 type-check 通过；全量测试 16 文件 / 182 例通过（新增 8 例）；`npm run build -w @daylight/server` 通过。
+- **关键决策落地**：一致性校验保证「快照库引用的附件必须都在备份内」，避免产出不可还原的备份；还原前先校验备份完整，备份有问题时正式数据完全不动；还原不触碰导入标记（标记生命周期留给 D3/D4）。
+- **遗留问题**：还原要求调用方先关闭数据库连接（Windows 上打开中的库文件无法替换），该前置条件由 D3 的请求阻断 + D4 的启动期恢复保证；D1 自身不提供互斥锁。导出/导入路由与热切换装配尚未开始（D2/D3）。
+- **下一步**：D2 导出（待 D1 验收确认后开始）。
 
 ### 2026-12-24 阶段 C · 完成（DateNote 前端 C1–C3）
 
@@ -275,13 +289,14 @@ export.zip
 
 #### D1 备份 / 还原原语
 
-- **涉及范围：** WAL checkpoint 后用 better-sqlite3 `.backup()` 生成一致快照，复制 `database/` + `attachments/`；提供 `restore` 反向还原。导入前自动备份与中断恢复共用。
+- **涉及范围：** WAL checkpoint 后用 better-sqlite3 `.backup()` 生成一致快照，备份目录内存放 `database.sqlite` + `attachments/`（快照替代整目录复制，避免 WAL 未合并的库被直接拷走）；提供 `restore` 反向还原。导入前自动备份与中断恢复共用。
+- **路径：** 本步骤只新增 `backups/` 一个目录（`DataPaths.backupsDir`）。`exports/` 由 D2 引入，`.import-tmp/` 与 `import-in-progress.json` 由 D3 引入，避免提前创建用不到的目录。
 - **验收标准：**
-  - [ ] 备份可完整还原到导入前状态（数据库 + 附件一致）。
+  - [x] 备份可完整还原到导入前状态（数据库 + 附件一致）。
 
 #### D2 导出
 
-- **涉及范围：** 一致性快照 → 打包 `manifest` / `database.sqlite` / `attachments/` → 原子落盘（临时文件 + rename）。
+- **涉及范围：** 一致性快照 → 打包 `manifest` / `database.sqlite` / `attachments/` → 原子落盘（临时文件 + rename）。新增 `exports/` 作为临时生成目录（`DataPaths.exportsDir`），导出完成后清理。
 - **验收标准：**
   - [ ] E01–E08（空库、多图、回收站、特殊字符、中断、重复导出）。
 
