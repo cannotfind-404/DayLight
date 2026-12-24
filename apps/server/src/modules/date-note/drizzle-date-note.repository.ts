@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { asc, between, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AppDatabase } from '../../infrastructure/database/client.js';
 import { dateNote } from '../../infrastructure/database/schema/index.js';
@@ -20,6 +20,14 @@ export class DrizzleDateNoteRepository implements DateNoteRepository {
       where: eq(dateNote.date, date),
     });
     return row ?? null;
+  }
+
+  // 按日期范围查询笔记（含端点），按日期升序；与 date-marker 的范围查询实现对齐。
+  async findByRange(from: string, to: string): Promise<DateNote[]> {
+    return this.db.query.dateNote.findMany({
+      where: between(dateNote.date, from, to),
+      orderBy: [asc(dateNote.date)],
+    });
   }
 
   // 按日期唯一写入：已存在则更新内容，否则新建（date 唯一约束保证每日期仅一条）。

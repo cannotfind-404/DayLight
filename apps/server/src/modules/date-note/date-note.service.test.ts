@@ -69,4 +69,31 @@ describe('DateNoteService', () => {
   it('deleteByDate throws NotFoundError when the note does not exist', async () => {
     await expect(service.deleteByDate('2026-01-01')).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  // 范围列表：仅返回区间内（含端点）的笔记，按日期升序，不串日。
+  it('findByRange returns notes within the inclusive range in date order', async () => {
+    await service.upsert('2025-12-31', 'before');
+    await service.upsert('2026-01-01', 'start');
+    await service.upsert('2026-06-15', 'middle');
+    await service.upsert('2026-12-31', 'end');
+    await service.upsert('2027-01-01', 'after');
+
+    const notes = await service.findByRange('2026-01-01', '2026-12-31');
+    expect(notes.map((n) => n.date)).toEqual(['2026-01-01', '2026-06-15', '2026-12-31']);
+    expect(notes.map((n) => n.content)).toEqual(['start', 'middle', 'end']);
+  });
+
+  // 未传端点时退化为全量范围。
+  it('findByRange falls back to full range when bounds are omitted', async () => {
+    await service.upsert('2024-03-01', 'a');
+    await service.upsert('2026-12-22', 'b');
+
+    const notes = await service.findByRange();
+    expect(notes.map((n) => n.date)).toEqual(['2024-03-01', '2026-12-22']);
+  });
+
+  // 无笔记时返回空数组而非 null。
+  it('findByRange returns an empty array when nothing matches', async () => {
+    expect(await service.findByRange('2026-01-01', '2026-12-31')).toEqual([]);
+  });
 });

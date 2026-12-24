@@ -9,6 +9,7 @@ defineProps<{
   today: string;
   journalDates: Set<string>;
   dateMarkers: Map<string, MarkerColor>;
+  dateNotes: Map<string, string>;
 }>();
 
 const emit = defineEmits<{ select: [date: string] }>();
@@ -29,6 +30,7 @@ const months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
         :today="today"
         :journal-dates="journalDates"
         :date-markers="dateMarkers"
+        :date-notes="dateNotes"
         @select="emit('select', $event)"
       />
     </div>

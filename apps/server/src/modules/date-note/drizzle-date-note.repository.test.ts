@@ -44,4 +44,14 @@ describe('DrizzleDateNoteRepository', () => {
     expect(await repo.deleteByDate('2026-12-22')).toBe(false);
     expect(await repo.findByDate('2026-12-22')).toBeNull();
   });
+
+  // 范围查询：含端点、按日期升序，区间外记录不返回。
+  it('findByRange returns only notes inside the inclusive range', async () => {
+    await repo.upsert({ date: '2025-12-31', content: 'before' });
+    await repo.upsert({ date: '2026-06-15', content: 'inside' });
+    await repo.upsert({ date: '2027-01-01', content: 'after' });
+
+    const notes = await repo.findByRange('2026-01-01', '2026-12-31');
+    expect(notes.map((n) => n.date)).toEqual(['2026-06-15']);
+  });
 });

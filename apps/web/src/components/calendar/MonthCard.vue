@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // 单月卡片：固定 42 格（6×7）以保证月卡高度恒定，坐标模型依赖此高度。
-import { computed } from 'vue';
+// 日期格内除日期数字外可展示当日笔记（8px、格内换行、超出裁切）；
+// 完整笔记通过约 1 秒悬停浮层展示，浮层 Teleport 到 body，避免被日历视口 overflow:hidden 裁切。
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { buildMonthGrid, weekdayLabel } from '@/calendar/dates';
+import { MARKER_COLOR_VARS } from '@/calendar/markers';
 import type { MarkerColor } from '@daylight/contracts';
 
 const props = defineProps<{
@@ -11,6 +14,7 @@ const props = defineProps<{
   today: string;
   journalDates: Set<string>; // 存在正常日记的日期集合（供底部日记圆点）
   dateMarkers: Map<string, MarkerColor>; // 手动颜色标记 date -> color（供荧光笔背景）
+  dateNotes: Map<string, string>; // 日期笔记 date -> content（供日期格内展示与悬停浮层）
 }>();
 
 const emit = defineEmits<{ select: [date: string] }>();
@@ -20,21 +24,18 @@ const MONTH_NAMES = [
   '七月', '八月', '九月', '十月', '十一月', '十二月',
 ];
 
-// 标记色枚举 → CSS 变量（低饱和度，荧光笔背景）
-const MARKER_COLOR_VARS: Record<MarkerColor, string> = {
-  terracotta: 'var(--mark-terracotta)',
-  sage: 'var(--mark-sage)',
-  blue: 'var(--mark-blue)',
-  rose: 'var(--mark-rose)',
-  lavender: 'var(--mark-lavender)',
-};
-
 function hasJournal(date: string): boolean {
   return props.journalDates.has(date);
 }
 function markerStyle(date: string): { background: string } | undefined {
   const color = props.dateMarkers.get(date);
   return color ? { background: MARKER_COLOR_VARS[color] } : undefined;
+}
+// 取日期格内要展示的笔记文本（仅本月格、且内容非空时展示）
+function noteOf(date: string, inMonth: boolean): string | null {
+  if (!inMonth) return null;
+  const text = props.dateNotes.get(date);
+  return text && text.trim() !== '' ? text : null;
 }
 
 const cells = computed(() => buildMonthGrid(props.year, props.month));
@@ -47,6 +48,109 @@ function onCellClick(date: string, inMonth: boolean) {
   if (!inMonth) return; // 非本月填充格不响应选择（与 mockup 一致）
   emit('select', date);
 }
+
+// —— 悬停浮层（UI_DESIGN §6.7）：仅悬停设备、约 1 秒后展示完整笔记 ——
+const HOVER_DELAY_MS = 1000;
+const TOOLTIP_MARGIN = 8; // 与屏幕边缘的安全距离
+const TOOLTIP_OFFSET = 6; // 与日期格的间距
+
+interface TooltipState {
+  text: string;
+  left: number;
+  top: number;
+  ready: boolean; // 首次渲染隐藏，测量完尺寸后再显示，避免闪烁到左上角
+}
+
+const tooltip = ref<TooltipState | null>(null);
+const tooltipEl = ref<HTMLElement | null>(null);
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clampNum(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+// 仅支持悬停的设备启用浮层；触屏设备通过选中日期后的右侧栏查看完整笔记
+function supportsHover(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches;
+}
+
+// 日历平移 / 缩放 / 页面滚动后浮层位置失效，直接关闭
+function onViewportChange(): void {
+  hideTooltip();
+}
+
+// 挂上「位置失效即关闭」的全局监听（仅在浮层生命周期内存在）
+function attachDismissListeners(): void {
+  window.addEventListener('wheel', onViewportChange, { passive: true, capture: true });
+  window.addEventListener('pointerdown', onViewportChange, { passive: true, capture: true });
+  window.addEventListener('scroll', onViewportChange, { passive: true, capture: true });
+  window.addEventListener('resize', onViewportChange, { passive: true });
+}
+
+function detachDismissListeners(): void {
+  window.removeEventListener('wheel', onViewportChange, true);
+  window.removeEventListener('pointerdown', onViewportChange, true);
+  window.removeEventListener('scroll', onViewportChange, true);
+  window.removeEventListener('resize', onViewportChange);
+}
+
+// 关闭浮层：清计时器、清状态、摘监听（三者保持一致，避免残留监听）
+function hideTooltip(): void {
+  if (hoverTimer !== null) {
+    clearTimeout(hoverTimer);
+    hoverTimer = null;
+  }
+  if (tooltip.value !== null) {
+    tooltip.value = null;
+  }
+  detachDismissListeners();
+}
+
+// 计算并展示浮层：水平居中于日期格并避开左右边缘；优先显示在格子上方，空间不足改到下方
+async function showTooltip(date: string, cellEl: HTMLElement): Promise<void> {
+  const text = props.dateNotes.get(date);
+  if (!text || text.trim() === '') return;
+  const rect = cellEl.getBoundingClientRect();
+  tooltip.value = { text, left: rect.left, top: rect.top, ready: false };
+  await nextTick();
+  const el = tooltipEl.value;
+  if (!el || tooltip.value === null) return; // 测量前已被关闭
+
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  const left = clampNum(
+    rect.left + rect.width / 2 - w / 2,
+    TOOLTIP_MARGIN,
+    Math.max(TOOLTIP_MARGIN, vw - w - TOOLTIP_MARGIN),
+  );
+  let top = rect.top - h - TOOLTIP_OFFSET;
+  if (top < TOOLTIP_MARGIN) {
+    top = rect.bottom + TOOLTIP_OFFSET; // 上方空间不足 → 改到下方
+  }
+  top = clampNum(top, TOOLTIP_MARGIN, Math.max(TOOLTIP_MARGIN, vh - h - TOOLTIP_MARGIN));
+
+  tooltip.value = { text, left, top, ready: true };
+}
+
+// 鼠标进入日期格：有笔记且设备支持悬停时，延迟 1 秒后显示完整笔记浮层
+function onCellEnter(date: string, inMonth: boolean, ev: MouseEvent): void {
+  if (!inMonth || !supportsHover()) return;
+  const text = props.dateNotes.get(date);
+  if (!text || text.trim() === '') return;
+  const cellEl = ev.currentTarget as HTMLElement | null;
+  if (!cellEl) return;
+  hideTooltip();
+  attachDismissListeners();
+  hoverTimer = setTimeout(() => {
+    hoverTimer = null;
+    void showTooltip(date, cellEl);
+  }, HOVER_DELAY_MS);
+}
+
+onBeforeUnmount(hideTooltip);
 </script>
 
 <template>
@@ -66,15 +170,36 @@ function onCellClick(date: string, inMonth: boolean) {
           'other-month': !cell.inMonth,
           today: cell.date === today,
           selected: cell.date === selectedDate,
+          'has-note': noteOf(cell.date, cell.inMonth) !== null,
         }"
         :style="cell.inMonth ? markerStyle(cell.date) : undefined"
         @click="onCellClick(cell.date, cell.inMonth)"
+        @mouseenter="onCellEnter(cell.date, cell.inMonth, $event)"
+        @mouseleave="hideTooltip"
       >
-        {{ cell.day }}
+        <span class="day-num">{{ cell.day }}</span>
+        <span v-if="noteOf(cell.date, cell.inMonth)" class="day-note">{{
+          noteOf(cell.date, cell.inMonth)
+        }}</span>
         <span v-if="cell.inMonth && hasJournal(cell.date)" class="journal-dot" />
       </div>
     </div>
   </div>
+
+  <!-- 完整笔记浮层：挂到 body，避免被日历视口 overflow:hidden 裁切 -->
+  <Teleport to="body">
+    <div
+      v-if="tooltip"
+      ref="tooltipEl"
+      class="day-note-tooltip"
+      role="tooltip"
+      :style="{
+        left: `${tooltip.left}px`,
+        top: `${tooltip.top}px`,
+        opacity: tooltip.ready ? '1' : '0',
+      }"
+    >{{ tooltip.text }}</div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -123,14 +248,38 @@ function onCellClick(date: string, inMonth: boolean) {
   height: var(--cal-day-cell);
   box-sizing: border-box;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  overflow: hidden; /* 笔记超出格子的部分在此裁切，保证不撑格、不溢出 */
   font-size: var(--text-caption);
   color: var(--color-text);
   border-radius: var(--r-sm);
   cursor: pointer;
   user-select: none;
   transition: background 0.12s;
+}
+/* 有笔记：日期数字上移、为下方笔记腾出空间；底部留出日记圆点位置。无笔记时保持原有居中布局。 */
+.day.has-note {
+  justify-content: flex-start;
+  padding: 1px 2px 8px;
+}
+.day-num {
+  line-height: 1.05; /* 12px → 12.6px，为笔记留出稳定空间 */
+}
+/* 格内笔记：8px、自动换行、最多两行后裁切（不改变格子尺寸与列宽）；颜色与日期数字一致 */
+.day-note {
+  width: 100%;
+  font-size: 8px;
+  line-height: 1.1;
+  color: inherit;
+  text-align: center;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .day:hover:not(.other-month):not(.selected) {
   background: var(--color-surface-secondary);
@@ -164,5 +313,24 @@ function onCellClick(date: string, inMonth: boolean) {
   height: 4px;
   border-radius: 50%;
   background: var(--color-text);
+}
+/* 完整笔记浮层：固定定位挂到 body（不受日历 transform 与 overflow:hidden 影响），
+   层级高于浮层容器、低于弹窗；pointer-events:none 不干扰日期格交互 */
+.day-note-tooltip {
+  position: fixed;
+  z-index: 60;
+  max-width: 200px;
+  padding: 6px 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-caption);
+  line-height: 1.45;
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
 }
 </style>

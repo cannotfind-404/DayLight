@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// 右侧日记面板：顶部 tab（标记在前 / 日记在后，默认日记）+ 日期标题 + 内容区。
+// 右侧面板：顶部 tab（日记在前 / 标记与笔记在后，默认日记）+ 日期标题 + 内容区。
 import { computed, ref } from 'vue';
 import { useCalendarStore } from '@/stores/calendar';
 import { parseDate, todayStr, weekdayLabel } from '@/calendar/dates';
-import MarkerPanel from '@/components/journal/MarkerPanel.vue';
+import MarkerNotePanel from '@/components/journal/MarkerNotePanel.vue';
 import JournalEditor from '@/components/journal/JournalEditor.vue';
 
 const calendar = useCalendarStore();
@@ -27,17 +27,17 @@ const dateTitle = computed(() => {
     <div class="tabs">
       <button
         class="tab"
-        :class="{ active: activeTab === 'marker' }"
-        @click="activeTab = 'marker'"
-      >
-        标记
-      </button>
-      <button
-        class="tab"
         :class="{ active: activeTab === 'journal' }"
         @click="activeTab = 'journal'"
       >
         日记
+      </button>
+      <button
+        class="tab"
+        :class="{ active: activeTab === 'marker' }"
+        @click="activeTab = 'marker'"
+      >
+        标记与笔记
       </button>
     </div>
 
@@ -48,7 +48,7 @@ const dateTitle = computed(() => {
       </header>
 
       <div class="panel-body">
-        <MarkerPanel v-if="activeTab === 'marker'" />
+        <MarkerNotePanel v-if="activeTab === 'marker'" />
         <JournalEditor v-else :date="calendar.selectedDate!" />
       </div>
     </template>

@@ -243,6 +243,7 @@ onBeforeUnmount(() => {
         :today="today"
         :journal-dates="store.journalDates"
         :date-markers="store.dateMarkers"
+        :date-notes="store.dateNotes"
         :style="{ top: yearTop(year) + 'px' }"
         class="year-block-positioned"
         @select="store.selectDateFromGrid"

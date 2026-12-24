@@ -17,6 +17,7 @@ import {
 import { parseDate, todayStr } from '@/calendar/dates';
 import { listJournalDates } from '@/api/journal';
 import { listDateMarkers } from '@/api/date-marker';
+import { listDateNotes } from '@/api/date-note';
 import type { MarkerColor } from '@daylight/contracts';
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -50,6 +51,7 @@ export const useCalendarStore = defineStore('calendar', () => {
   // —— 标记数据（仅显示层；添加/修改/删除操作入口在阶段 G6）——
   const journalDates = ref<Set<string>>(new Set()); // 存在正常日记的日期集合
   const dateMarkers = ref<Map<string, MarkerColor>>(new Map()); // 手动颜色标记 date -> color
+  const dateNotes = ref<Map<string, string>>(new Map()); // 日期笔记 date -> content（仅非空笔记）
 
   // 已加载的标记数据范围（日期字符串字典序 == 时间序，可安全比较）
   let loadedFrom: string | null = null;
@@ -280,9 +282,10 @@ export const useCalendarStore = defineStore('calendar', () => {
     const nextTo = loadedTo !== null && loadedTo > to ? loadedTo : to;
 
     const seq = ++loadSeq;
-    const [journals, markers] = await Promise.all([
+    const [journals, markers, notes] = await Promise.all([
       listJournalDates(nextFrom, nextTo),
       listDateMarkers(nextFrom, nextTo),
+      listDateNotes(nextFrom, nextTo),
     ]);
     if (seq !== loadSeq) return; // 已有更新的请求，丢弃过期响应
 
@@ -290,6 +293,12 @@ export const useCalendarStore = defineStore('calendar', () => {
     const map = new Map<string, MarkerColor>();
     for (const m of markers) map.set(m.date, m.color);
     dateMarkers.value = map;
+    // 只保留非空内容，空串视为无笔记（与后端「空即清空」语义一致）
+    const noteMap = new Map<string, string>();
+    for (const n of notes) {
+      if (n.content.trim() !== '') noteMap.set(n.date, n.content);
+    }
+    dateNotes.value = noteMap;
     loadedFrom = nextFrom;
     loadedTo = nextTo;
   }
@@ -312,6 +321,17 @@ export const useCalendarStore = defineStore('calendar', () => {
   function removeJournalDate(date: string): void {
     journalDates.value.delete(date);
   }
+  // 日期笔记写操作后的本地同步：空内容视为清空，保证日历格即时反映保存结果。
+  function setDateNote(date: string, content: string): void {
+    if (content.trim() === '') {
+      dateNotes.value.delete(date);
+    } else {
+      dateNotes.value.set(date, content);
+    }
+  }
+  function clearDateNote(date: string): void {
+    dateNotes.value.delete(date);
+  }
   // 忽略「已覆盖」缓存，按当前渲染窗口重新拉取标记（写操作后与服务端对齐）
   function refreshMarkers(): void {
     loadedFrom = null;
@@ -326,6 +346,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     selectedDate,
     journalDates,
     dateMarkers,
+    dateNotes,
     viewportW,
     viewportH,
     isFitMode,
@@ -352,6 +373,8 @@ export const useCalendarStore = defineStore('calendar', () => {
     unmarkDateMarker,
     addJournalDate,
     removeJournalDate,
+    setDateNote,
+    clearDateNote,
     refreshMarkers,
   };
 });

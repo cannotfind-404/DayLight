@@ -1,7 +1,7 @@
 # Daylight v0.2 开发计划（PLAN.md）
 
 > **版本：** v0.2
-> **状态：** 制定中（当前进度：UI 设计已完成；导入导出机制与中断恢复方案已细化，实现阶段已拆分（A–F））
+> **状态：** 制定中（当前进度：A/B/C 阶段已完成，下一步 D 导入导出后端）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.2.md` / `docs/TECH_DESIGN_v0.2.md` / `docs/UI_DESIGN_v0.2.md` / `docs/DATA_MODEL.md`
 > **核心目标：** 在 v0.1 基础上实现 DateNote（日期笔记）与全量数据导入/导出。
 
@@ -11,10 +11,23 @@
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
 
-### 2026-12-24 阶段 B · 完成（DateNote 后端 API B1–B3）
+### 2026-12-24 阶段 C · 完成（DateNote 前端 C1–C3）
+
+- **内容**：
+  - **C1**：新增 `apps/web/src/api/date-note.ts`（`listDateNotes` / `getDateNote` / `upsertDateNote` / `deleteDateNote`，与 date-marker 客户端同构）；`stores/calendar.ts` 新增 `dateNotes: Map<string, string>`（仅保留非空内容），与 journals/markers 并行加载，并提供 `setDateNote` / `clearDateNote` 本地同步方法。
+  - **C2**：`MonthCard.vue` 日期格拆分为「日期数字 + 笔记文本 + 日记圆点」三层；有笔记时数字上移、笔记在固定格内换行并在两行后裁切（不改 `DAY_CELL` / 列宽 / 卡片高度）；悬停 1 秒浮层显示完整笔记，采用 `Teleport to="body"` + `position: fixed` 规避视口 `overflow:hidden` 裁切与屏幕边缘，`matchMedia('(hover: hover)')` 守卫使触屏不依赖 hover。
+  - **C3**：`MarkerPanel.vue` 升级为 `MarkerNotePanel.vue`——色块与笔记改为本地暂存，底部共用「保存」按钮一次性提交，成功后 Toast 并同步 store 与日历格；笔记 `maxlength=30` + 实时「N / 30」计数；「无标记」时若服务端本无标记则跳过删除调用（避免无谓 404）。右侧栏 tab 顺序按 UI 设计调整为「日记」在前、「标记与笔记」在后。
+- **验证**：contracts 构建 + web type-check 通过；全量测试 14 文件 / 172 例通过；`npm run build` 通过（web 产物 244.29 kB，gzip 84.37 kB）。
+- **关键决策落地**：固定几何坐标模型（`DAY_CELL=40` / `MONTH_CARD_HEIGHT=336` / `YEAR_BLOCK_HEIGHT=1474`）全部保持常量；浮层与画布变换解耦；编辑区从「点选即存」改为「暂存 + 共用保存」。
+- **说明**：`ui-mockup.html` 暂不做逐像素对齐，待本迭代收尾后复核。
+- **遗留问题**：无。
+- **下一步**：阶段 D——导入导出后端。
+
+### 2026-12-24 阶段 B · 完成（DateNote 后端 API B1–B4）
 
 - **内容**：新增 `packages/contracts` date-note 契约（`UpsertDateNoteRequestSchema` `.max(30)`、`DateNoteSchema`）并导出；新增 `date-note.service.ts`（`getByDate` / `upsert` 空内容清空 / `deleteByDate`）与 `date-note.routes.ts`（GET/PUT/DELETE），在 `createApp` 挂载 `/api/v1/date-notes`。
 - **验证**：contracts type-check + 契约测试 38/38；server type-check + 测试 87/87 + 构建均通过。
+- **补充 B4**：为阶段 C 追加范围列表接口 `GET /api/v1/date-notes?from=&to=`（契约 `DateNoteQuerySchema`、仓储/服务 `findByRange`、3 例 service 测试 + 1 例仓储集成测试），date-note 相关测试 16 例全通过。
 - **关键决策落地**：DELETE 不存在抛 `NotFoundError`；PUT 空内容返回 `ok(null)`；空内容判定 `content.trim() === ''`（仅空白也清空），非空不 trim 保留原文。
 - **说明**：N04（30 字符超长）由 B1 契约层 Zod 校验承担（contracts.test 覆盖 30/31 边界）；service 沿用「边界校验在路由层」既有模式，不重复校验。
 - **遗留问题**：无。
@@ -228,6 +241,12 @@ export.zip
 - **验收标准：**
   - [x] `GET/PUT/DELETE` 行为符合 N01–N06；空内容 PUT 等价清空。
 
+#### B4 范围列表接口（C 阶段前置）
+
+- **涉及范围：** 契约新增 `DateNoteQuerySchema`（`from`/`to` 可选）；仓储与 service 新增 `findByRange`（含端点、日期升序，未传端点退化为全量）；路由新增 `GET /api/v1/date-notes?from=&to=`。
+- **验收标准：**
+  - [x] 与 `GET /date-markers` 行为对齐；区间外不返回、不串日（对应 N09）。
+
 ### 阶段 C：DateNote 前端
 
 **目标：** 日历格下方展示 + 「标记与笔记」tab 编辑。对应 `UI_DESIGN §6.7/§7.6`，视觉对齐 `ui-mockup.html`。
@@ -236,19 +255,19 @@ export.zip
 
 - **涉及范围：** `apps/web/src/api/date-note.ts` 与 store（读/存/清空当前日期笔记）。
 - **验收标准：**
-  - [ ] 前后端字段一致；错误按统一错误码提示。
+  - [x] 前后端字段一致；错误按统一错误码提示。
 
 #### C2 日历格下方展示
 
 - **涉及范围：** 日历格下方展示当日笔记：格内自动换行、在固定格子内尽可能展示、超出裁切（不撑格 / 不改列宽 / 不溢出）；有笔记时日期数字上移、无笔记保持原布局；悬停约 1 秒浮层显示完整笔记（仅悬停设备，触屏不依赖）。
 - **验收标准：**
-  - [ ] N01/N02/N09（有则显示、无则留空、跨日不串）；N12（格内换行不溢出、浮层显示完整内容）。
+  - [x] N01/N02/N09（有则显示、无则留空、跨日不串）；N12（格内换行不溢出、浮层显示完整内容）。
 
 #### C3 「标记与笔记」tab 编辑区
 
 - **涉及范围：** 右侧栏「标记与笔记」tab 内笔记编辑：`maxlength=30` + 实时字数「N / 30」+ 与颜色标记共用「保存」按钮。
 - **验收标准：**
-  - [ ] N02/N04/N05/N07/N08/N10（创建、硬限制、清空、与日记/标记独立、持久化）。
+  - [x] N02/N04/N05/N07/N08/N10（创建、硬限制、清空、与日记/标记独立、持久化）。
 
 ### 阶段 D：导入导出后端
 
