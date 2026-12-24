@@ -2,7 +2,7 @@
 
 Local-first 的个人生活管理系统。以年度日历为载体，记录每一天的文字与图片，数据完全保存在本地。
 
-当前版本：**v0.1（开发已完成）**——阶段 A（工程初始化）、B（后端基础设施）、C（数据层）、D（后端 API）、E（前端基础设施）、F（年度日历）、G（日记面板）、H（Settings 与三栏宽度）、I（集成联调与测试）、J（验收）均已交付。详见 [PLAN_v0.1.md](./docs/PLAN_v0.1.md)。
+当前版本：**v0.2（开发中）**——v0.1（阶段 A–J：工程初始化、后端基础设施、数据层、后端 API、前端基础设施、年度日历、日记面板、Settings 与三栏宽度、集成联调与测试、验收）已交付并归档至 [history/v0.1](./docs/history/v0.1/)；v0.2 正在推进（DateNote + 数据导入导出）。详见 [PLAN_v0.2.md](./docs/PLAN_v0.2.md)。
 
 ## 技术栈
 
@@ -24,7 +24,7 @@ daylight/
 │   └── web/           # 前端应用（Vue 3 + Vite）
 ├── packages/
 │   └── contracts/     # 前后端共享的 API 类型与 Zod schema
-├── docs/              # 产品与技术文档（PRD / PLAN / 设计文档 / ui-mockup.html）
+├── docs/              # 产品与技术文档（PRD / PLAN / TECH / UI 设计 / DATA_MODEL / TEST / ui-mockup.html，旧版归档于 history/）
 └── AGENTS.md          # 开发协作规范
 ```
 
@@ -78,11 +78,13 @@ npm run dev:web      # 仅前端（vite）
 开始任何开发前，先阅读相关文档：
 
 - 产品理念：[docs/LIFE.md](./docs/LIFE.md)
-- 产品需求：[docs/PRD_v0.1.md](./docs/PRD_v0.1.md)
-- 技术架构：[docs/TECH_DESIGN_v0.1.md](./docs/TECH_DESIGN_v0.1.md)
-- UI 设计：[docs/UI_DESIGN_v0.1.md](./docs/UI_DESIGN_v0.1.md)
-- 测试规范：[docs/TEST.md](./docs/TEST.md)
-- 开发计划与进度：[docs/PLAN_v0.1.md](./docs/PLAN_v0.1.md)
+- 产品需求：[docs/PRD_v0.2.md](./docs/PRD_v0.2.md)
+- 技术架构：[docs/TECH_DESIGN_v0.2.md](./docs/TECH_DESIGN_v0.2.md)
+- UI 设计：[docs/UI_DESIGN_v0.2.md](./docs/UI_DESIGN_v0.2.md)
+- 数据模型：[docs/DATA_MODEL.md](./docs/DATA_MODEL.md)（稳定单份，以当前代码为唯一事实依据）
+- 测试规范：[docs/TEST.md](./docs/TEST.md)（稳定单份）
+- 本版测试用例：[docs/TEST_v0.2.md](./docs/TEST_v0.2.md)（v0.2 特有：数据导入/导出与 DateNote 的详细测试用例）
+- 开发计划与进度：[docs/PLAN_v0.2.md](./docs/PLAN_v0.2.md)
 - 视觉参考：[docs/ui-mockup.html](./docs/ui-mockup.html)
 - 协作规范：[AGENTS.md](./AGENTS.md)
 
@@ -91,7 +93,7 @@ npm run dev:web      # 仅前端（vite）
 - 数据库结构变更必须通过 **Migration**（`drizzle-kit`）管理，禁止直接改表。
 - UI 不直接访问数据库，业务逻辑与 UI 分离。
 - 遵循 TypeScript Strict Mode，避免 `any`。
-- 每完成一个任务或阶段，同步更新 `docs/PLAN_v0.1.md` 的验收 checklist 与进度日志。
+- 每完成一个任务或阶段，同步更新 `docs/PLAN_v0.2.md` 的验收 checklist 与进度日志。
 - 不提前实现未来功能，不进行没有实际必要的抽象。
 
 ## 提交规范
