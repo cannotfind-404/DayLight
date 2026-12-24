@@ -1,6 +1,8 @@
 <!-- 说明：本文件是纯视觉原型，仅作视觉/布局基准。
      交互与行为（例如日历为纵向连续多年画布：滚轮纵向平移、Ctrl+滚轮/双指缩放、
-     拖拽平移，而非翻页）一律以真实前端实现与 UI_DESIGN_v0.2.md §8.3/§9.3 为准。 -->
+     拖拽平移，而非翻页）一律以真实前端实现与 UI_DESIGN_v0.2.md §8.3/§9.3 为准。
+     日期笔记格内展示为「固定 40px 格子内自动换行 + 超出裁切」，完整内容通过悬停浮层
+     查看（约 1 秒延迟，优先显示在格子上方，空间不足时改为下方并避开屏幕边缘）。 -->
 
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -20,11 +22,12 @@
     --accent: #A58E76;
     --danger: #B5655D;
 
-    --mark-terracotta: #C49A78;
-    --mark-sage: #A8B49D;
-    --mark-blue: #9EB3C5;
-    --mark-rose: #D9A5A0;
-    --mark-lavender: #B6A9C9;
+    /* 标记色 —— 马卡龙色系，与 apps/web/src/styles/tokens.css 保持一致 */
+    --mark-terracotta: #F0B8A8;
+    --mark-sage: #B8D4BE;
+    --mark-blue: #A9C4D8;
+    --mark-rose: #EFB8BC;
+    --mark-lavender: #C2B5D8;
 
     --font-system: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
 
@@ -175,7 +178,7 @@
   }
   .day {
     min-width: 0;
-    min-height: 40px;
+    height: 40px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -189,35 +192,45 @@
     overflow: hidden;
     transition: background .12s;
   }
+  /* 有笔记时日期数字上移，为下方笔记让出空间；无笔记保持居中 */
+  .day.has-note {
+    justify-content: flex-start;
+    padding: 2px 2px 6px;
+  }
   .day.other-month { color: var(--tertiary); cursor: default; }
-  .day:hover:not(.other-month) { background: var(--surface-secondary); }
+  .day:hover:not(.other-month):not(.selected) { background: var(--surface-secondary); }
   .day.today { background: var(--surface-secondary); font-weight: 600; }
+  /* 选中用 Accent 粗描边（inset 2px），不填充背景，避免覆盖荧光笔颜色背景 */
   .day.selected {
-    background: var(--accent);
-    color: #fff;
+    box-shadow: inset 0 0 0 2px var(--accent);
     font-weight: 600;
   }
-  .day.selected .markers .journal-dot { background: #fff; }
+  /* 今天 + 选中：柔和背景（今天）+ 粗描边（选中）两者信息均保留 */
+  .day.today.selected {
+    background: var(--surface-secondary);
+    box-shadow: inset 0 0 0 2px var(--accent);
+    font-weight: 600;
+  }
 
   .day-num { font-size: 12px; line-height: 1; }
-  .markers {
-    display: flex;
-    gap: 2px;
-    align-items: center;
-    min-height: 5px;
-  }
+  /* 日记存在标记：底部深墨色小圆点，与荧光笔背景区分（绝对定位，不参与流式布局） */
   .journal-dot {
-    width: 4px; height: 4px;
+    position: absolute;
+    bottom: 3px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 4px;
     border-radius: 50%;
     background: var(--primary);
   }
-  .color-dot {
-    width: 5px; height: 5px;
-    border-radius: 50%;
-  }
+  /* 日期笔记：日期数字下方换行展示，固定格内尽可能多显示，超出被裁切 */
   .day-note {
+    flex-shrink: 0;
     font-size: 8px;
-    line-height: 1.2;
+    line-height: 1.15;
+    max-height: 18px;
+    overflow: hidden;
     color: var(--tertiary);
     max-width: 100%;
     padding: 0 2px;
@@ -225,7 +238,27 @@
     word-break: break-word;
     text-align: center;
   }
-  .day.selected .day-note { color: rgba(255,255,255,.85); }
+
+  /* 悬停浮层：固定定位并挂到 body，避免被日历滚动容器裁切 */
+  .day-tooltip {
+    position: fixed;
+    z-index: 300;
+    max-width: 220px;
+    padding: var(--sp-sm) var(--sp-md);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    box-shadow: 0 6px 20px rgba(41, 40, 36, .12);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .12s;
+  }
+  .day-tooltip.show { opacity: 1; }
 
   .hint {
     margin-top: var(--sp-lg);
@@ -607,7 +640,7 @@
           <span><i class="legend-dot" style="background:var(--mark-blue)"></i>柔和蓝</span>
           <span><i class="legend-dot" style="background:var(--mark-rose)"></i>柔和粉</span>
           <span><i class="legend-dot" style="background:var(--mark-lavender)"></i>淡紫</span>
-          <span style="margin-left:auto">提示：点击左侧导航切换视图 · 点击日期查看日记 · 删除日记会移入回收站</span>
+          <span style="margin-left:auto">提示：点击左侧导航切换视图 · 点击日期查看日记 · 删除日记会移入回收站 · 悬停有笔记的日期格约 1 秒可查看完整笔记</span>
         </div>
       </div>
     </div>
@@ -747,13 +780,13 @@
   const TODAY = '2026-12-22';
 
   const marks = {
-    '2026-1-1':'#C49A78','2026-2-14':'#D9A5A0','2026-3-8':'#A8B49D','2026-4-1':'#9EB3C5',
-    '2026-5-20':'#B6A9C9','2026-6-1':'#C49A78','2026-7-7':'#A8B49D','2026-8-8':'#D9A5A0',
-    '2026-9-10':'#9EB3C5','2026-10-1':'#B6A9C9','2026-11-11':'#C49A78','2026-12-22':'#A8B49D',
-    '2026-12-25':'#D9A5A0','2026-12-31':'#9EB3C5'
+    '2026-1-1':'#F0B8A8','2026-2-14':'#EFB8BC','2026-3-8':'#B8D4BE','2026-4-1':'#A9C4D8',
+    '2026-5-20':'#C2B5D8','2026-6-1':'#F0B8A8','2026-7-7':'#B8D4BE','2026-8-8':'#EFB8BC',
+    '2026-9-10':'#A9C4D8','2026-10-1':'#C2B5D8','2026-11-11':'#F0B8A8','2026-12-22':'#B8D4BE',
+    '2026-12-25':'#EFB8BC','2026-12-31':'#A9C4D8'
   };
 
-  const MARK_COLORS = ['#C49A78', '#A8B49D', '#9EB3C5', '#D9A5A0', '#B6A9C9'];
+  const MARK_COLORS = ['#F0B8A8', '#B8D4BE', '#A9C4D8', '#EFB8BC', '#C2B5D8'];
 
   const state = {
     view: 'calendar',
@@ -765,6 +798,7 @@
     notes: {
       '2026-1-1': '新年',
       '2026-2-14': '纪念日',
+      '2026-3-3': '整理过去一年的照片，挑出想留存的',
       '2026-6-6': '休息',
       '2026-12-22': '文档日',
       '2026-12-25': '圣诞',
@@ -806,9 +840,43 @@
 
   const $ = (id) => document.getElementById(id);
 
+  const canHover = window.matchMedia('(hover: hover)').matches;
+  const tooltipEl = document.createElement('div');
+  tooltipEl.className = 'day-tooltip';
+  document.body.appendChild(tooltipEl);
+  let tooltipTimer = null;
+
+  function showTooltip(target, text) {
+    tooltipEl.textContent = text;
+    tooltipEl.classList.add('show');
+    const rect = target.getBoundingClientRect();
+    const w = tooltipEl.offsetWidth;
+    const h = tooltipEl.offsetHeight;
+    let top = rect.top - h - 8;
+    if (top < 8) top = rect.bottom + 8;
+    let left = rect.left + rect.width / 2 - w / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    tooltipEl.style.left = left + 'px';
+    tooltipEl.style.top = top + 'px';
+  }
+
+  function scheduleTooltip(target, text) {
+    clearTimeout(tooltipTimer);
+    if (!canHover) return;
+    tooltipTimer = setTimeout(() => showTooltip(target, text), 1000);
+  }
+
+  function hideTooltip() {
+    clearTimeout(tooltipTimer);
+    tooltipEl.classList.remove('show');
+  }
+  window.addEventListener('scroll', hideTooltip, true);
+  window.addEventListener('resize', hideTooltip);
+
   function renderCalendar() {
     const grid = $('yearGrid');
     grid.innerHTML = '';
+    hideTooltip();
     months.forEach((m, mi) => {
       const card = document.createElement('div');
       card.className = 'month-card';
@@ -821,17 +889,14 @@
         const cls = ['day'];
         if (key === TODAY) cls.push('today');
         if (key === state.selected) cls.push('selected');
-        let mk = '';
+        const noteText = state.notes[key];
+        if (noteText) cls.push('has-note');
         const hasJournal = state.journals[key];
         const hasMark = marks[key];
-        if (hasJournal || hasMark) {
-          mk = '<span class="markers">';
-          if (hasJournal) mk += '<span class="journal-dot"></span>';
-          if (hasMark) mk += `<span class="color-dot" style="background:${hasMark}"></span>`;
-          mk += '</span>';
-        }
-        const note = state.notes[key] ? `<span class="day-note">${state.notes[key]}</span>` : '';
-        html += `<div class="${cls.join(' ')}" data-key="${key}"><span class="day-num">${d}</span>${mk}${note}</div>`;
+        const styleAttr = hasMark ? ` style="background:${hasMark}"` : '';
+        const dot = hasJournal ? '<span class="journal-dot"></span>' : '';
+        const note = noteText ? `<span class="day-note">${noteText}</span>` : '';
+        html += `<div class="${cls.join(' ')}" data-key="${key}"${styleAttr}><span class="day-num">${d}</span>${dot}${note}</div>`;
       }
       html += '</div>';
       card.innerHTML = html;
@@ -845,6 +910,11 @@
         renderJournal();
         renderNote();
       });
+      const noteText = state.notes[el.dataset.key];
+      if (noteText) {
+        el.addEventListener('mouseenter', () => scheduleTooltip(el, noteText));
+        el.addEventListener('mouseleave', hideTooltip);
+      }
     });
   }
 
