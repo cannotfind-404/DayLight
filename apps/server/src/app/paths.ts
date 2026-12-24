@@ -12,6 +12,10 @@ export interface DataPaths {
   backupsDir: string;
   // 导出临时目录：exports/*.zip 仅供浏览器下载，下载完成即删除，不长期保留
   exportsDir: string;
+  // 导入临时解压区：导入时把数据包解压到此，读取完成后清理
+  importTmpDir: string;
+  // 导入状态标记文件：存在即代表有未完成的导入，启动时据此回滚
+  importMarkerFile: string;
 }
 
 export function resolvePaths(config: AppConfig): DataPaths {
@@ -24,6 +28,8 @@ export function resolvePaths(config: AppConfig): DataPaths {
     logsDir: join(dataDir, 'logs'),
     backupsDir: join(dataDir, 'backups'),
     exportsDir: join(dataDir, 'exports'),
+    importTmpDir: join(dataDir, 'imports'),
+    importMarkerFile: join(dataDir, 'imports', 'import.marker'),
   };
   const eagerDirs = [
     paths.dataDir,
@@ -32,6 +38,7 @@ export function resolvePaths(config: AppConfig): DataPaths {
     paths.logsDir,
     paths.backupsDir,
     paths.exportsDir,
+    paths.importTmpDir,
   ];
   for (const dir of eagerDirs) {
     mkdirSync(dir, { recursive: true });

@@ -119,6 +119,39 @@ export function inspectDatabaseFile(databaseFile: string): string[] {
   }
 }
 
+// 附件清单条目：导入时的附件复制与孤儿清理共用
+export interface AttachmentRecord {
+  id: string;
+  filePath: string;
+  fileSize: number;
+}
+
+// 只读打开数据库文件并返回其引用的全部附件清单
+// filePath 一律经过 assertSafeRelativePath 校验，不依赖调用方（如 ZIP 条目检查）的校验
+export function readAttachments(databaseFile: string): AttachmentRecord[] {
+  let db: SqliteConnection;
+  try {
+    db = new Database(databaseFile, { readonly: true, fileMustExist: true });
+  } catch (err) {
+    throw toStorageError(err, 'failed to open database file');
+  }
+  try {
+    const rows = db
+      .prepare(
+        'SELECT id, file_path AS filePath, file_size AS fileSize FROM journal_attachment',
+      )
+      .all() as AttachmentRecord[];
+    for (const row of rows) {
+      assertSafeRelativePath(row.filePath);
+    }
+    return rows;
+  } catch (err) {
+    throw toStorageError(err, 'failed to read attachments from database file');
+  } finally {
+    db.close();
+  }
+}
+
 // 递归复制目录内容到目标目录（逐项复制，避免依赖 cp 对「目标已存在」的歧义行为）
 // 备份与导出打包复用
 export function copyDirectoryContents(sourceDir: string, targetDir: string): void {
@@ -173,7 +206,7 @@ export async function createBackup(
 
 // 用备份库替换正式数据库文件
 // 【前置条件】调用方必须先关闭 SQLite 连接（Windows 上打开中的库文件无法被 rename 覆盖）
-function replaceDatabaseFile(backupDatabase: string, paths: DataPaths): void {
+export function replaceDatabaseFile(backupDatabase: string, paths: DataPaths): void {
   mkdirSync(paths.databaseDir, { recursive: true });
   const tempFile = `${paths.databaseFile}.restore-${randomUUID()}`;
   try {

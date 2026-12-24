@@ -1,7 +1,7 @@
 # Daylight v0.2 开发计划（PLAN.md）
 
 > **版本：** v0.2
-> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1/D2 已验收，D3/D4 方案已确认，进入实现）
+> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1/D2 已验收，D3-1 已完成，D3-2 已完成，D3-3 未开始）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.2.md` / `docs/TECH_DESIGN_v0.2.md` / `docs/UI_DESIGN_v0.2.md` / `docs/DATA_MODEL.md`
 > **核心目标：** 在 v0.1 基础上实现 DateNote（日期笔记）与全量数据导入/导出。
 
@@ -10,6 +10,71 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-24 D3-2 · 验收通过（导入功能）
+
+- **内容**：用户确认 D3-2 交付无误，导入功能阶段正式关闭。本次验收覆盖上一轮补齐的去重校验（`assertUniqueAttachments`）与三个专项测试文件（`import.service.test.ts` 22 例 / `import-marker.test.ts` 6 例 / `import.routes.test.ts` 6 例）。
+- **验证**：server `npm run type-check` 通过（exit 0）；新增 3 文件 / 34 例全绿；全量 `npm test` **23 文件 / 241 例通过**（基线 20 文件 / 207 例 + 新增 3 文件 / 34 例，无回归）。
+- **验收结论**：D3-2 验收 checklist 中属本阶段范围的 6 项全部通过；剩余「端到端/多轮场景（I04–I06、R01–R05、R09、N11）与中断恢复场景（S15–S17、C01–C10）」按计划归 D3-3 完整验收，不构成本阶段遗留缺陷。
+- **遗留问题**：无（D3-2 范围内）。
+- **下一步**：D3-3 中断恢复与后端完整验收。
+
+### 2026-12-24 D3-2 · 补齐去重校验与专项测试
+
+- **内容**：
+  - **去重校验落地**（补齐文档已约定、代码遗漏的缺陷）：`assertUniqueAttachments` 在结构校验阶段检查附件清单的 `id` 与 `filePath` 唯一性，重复即 `ValidationError`（对应 TEST S14），校验发生在进入互斥窗之前，不触碰正式数据。
+  - **测试可注入边界**：`import.service.ts` 导出 `ImportLimits` / `DEFAULT_IMPORT_LIMITS`（单条目 1GB、累计 2GB），`ImportService` 构造函数可选注入，避免测试构造 GB 级真实数据即可验证同一防线；`import.routes.ts` 新增 `ImportRouterOptions.maxUploadSize`，路由上传上限同样可注入。
+  - **新增 `import.service.test.ts`（22 例）**：主流程与提交点（I01）、附件复用（R06）/大小不一致覆盖（R08）、数据包校验（S02 manifest 非法、S03 缺 manifest、S03b manifest 不兼容、S04 缺库、S05 库不可读、S06 附件缺失、S12 数据库内非法 `filePath`、S14a 重复 `filePath`、S14b 重复 `id`）、Zip Slip（S13a–S13d）、解压大小（S18a 单条目 / S18b 累计）、失败语义（S09 迁移失败回滚、F01 备份失败释放门禁且不写标记）、门禁互斥（G01 排空在途、G02 并发导入串行）。
+  - **新增 `import-marker.test.ts`（6 例）**：M01 原子写无残留临时文件、M02 不存在返回 `null`、M03 损坏报错不静默、M04 字段缺失/类型错误拒绝、M05 覆盖写指向最新备份、M06 删除幂等。
+  - **新增 `import.routes.test.ts`（6 例）**：RT1 无文件 400、RT2 真实导出包往返导入并清理上传文件、RT3 非法包 400 且数据不变、RT4 导入期间业务 503 且健康检查可用、RT5 超限 400 不导入、RT6 错误字段名 400。
+  - **测试编号约定**：用例标题前缀统一对齐 `TEST_v0.2.md` 的编号（E/I/R/S/C/N）；`TEST_v0.2.md` 未覆盖的补充场景用文件内前缀（`S03b`、`S13a–S13d`、`S14a/S14b`、`S18a/S18b`、`F01` 失败语义、`G01/G02` 门禁、`M01–M06` 标记、`RT1–RT6` 路由），不使用会与 `R01–R09` 混淆的 `R1–R6`。
+  - **测试风格**：全部真实临时目录 + 真实 SQLite + 真实文件系统，不 mock，与既有基线一致；恶意 ZIP 条目通过「等长占位名 + 二进制改名」构造，绕开 yauzl 打包期校验以真实测到解压期防线。
+- **验证**：server `npm run type-check` 通过（exit 0）；新增 3 文件 / 34 例全部通过；server 全量 **23 文件 / 241 例通过**（基线 20 文件 / 207 例 + 本次 3 文件 / 34 例，无回归）。
+- **关键决策落地**：去重校验放在「结构校验」而非「附件应用」，失败时正式数据零改动；`..` 段由 yauzl 条目名校验先拦，NUL 由自有第一道校验拦（yauzl 不校验 NUL），反斜杠被 yauzl 规范化为 `/` 后成为合法嵌套路径——三层校验互为冗余，不依赖库行为。
+- **遗留问题**：TEST 中的端到端/多轮场景（I04–I06 回收站、R01–R05 交接与多轮、R09 同大小异内容、N11 DateNote）与中断恢复场景（S15–S17、C01–C10）仍待 D3-3 补齐；`recoverIfNeeded` 与 failpoint 未实现（属 D3-3）。
+- **下一步**：D3-3 中断恢复与后端完整验收（待 D3-2 验收确认后开始）。
+
+### 2026-12-24 D3 · 文档对齐完成（三阶段拆分 + PLAN/TECH_DESIGN/TEST 一致化）
+
+- **内容**：
+  - **三阶段拆分落地**：D3 拆为 `D3-1 基础设施与请求门禁` / `D3-2 导入功能` / `D3-3 中断恢复与后端完整验收`，每步独立「涉及范围 + 验收标准」，可直接当开发记录用；原 D4「中断恢复」并入 D3-3（中断恢复与验收本就是同一收尾步骤，拆开会产生「恢复未接启动」的半成品状态）。
+  - **消除两套编号歧义**：PLAN §4 的运行时「阶段 0 / 0.5 / 1 / 2 / 3」统一改称「运行时步骤 0 / 0.5 / 1 / 2 / 3」，并在 §4 开头显式声明与实施阶段 `D3-x` 是两套编号；§9.7 执行顺序改为按 D3-1/D3-2/D3-3 落位。
+  - **标记对齐实现**：`import-in-progress.json` → `imports/import.marker`，字段 `{backupDir, startedAt}`（去掉 `phase`）；「换库成功、附件未应用」的中断点改由 test-only failpoint 回调制造，恢复逻辑不依赖标记内容。同步修正 PLAN §9.1/§9.2/§9.6、TECH_DESIGN §12.3.6、TEST S15/S16。
+  - **资源限制补写**：上传 500MB（`MAX_IMPORT_PACKAGE_SIZE`，服务与路由同源）、解压单条目 1GB / 累计 2GB、「中央目录声明值预检 + 实际写入字节计数」双层防护，写入 PLAN §4/§6/D3-2、TECH_DESIGN §12.3.4/§12.3.5 与 API 表、TEST 新增 S18。
+  - **补全安全语义**：互斥窗边界（上传+校验在窗外、备份+换库+重装配+附件+清孤儿在窗内）、删标记为唯一提交点、回滚失败不释放门禁、备份失败直接释放门禁、清理失败仅告警，均补入 TECH_DESIGN §12.3.5。
+  - **TECH_DESIGN 目录树**补 `backups/` `exports/` `imports/`；`schema` 版本表述修正为「`formatVersion`，当前无独立 schema 版本校验」。
+  - **附件复用规则**核对后确认与文档一致（`filePath + fileSize`，不做内容 hash），R09 保持「已知边界」定位不变。
+- **验证**：无（仅文档，未改代码）；已逐条核对文档中的常量、路径与 `import.service.ts` / `paths.ts` 实现一致（`MAX_ENTRY_SIZE = 1GB`、`MAX_TOTAL_UNCOMPRESSED_SIZE = 2GB`、`imports/import.marker`）。
+- **遗留问题**：无。
+- **下一步**：D3-3 中断恢复与后端完整验收（待 D3-2 验收确认后开始）。
+
+### 2026-12-24 D3-2 · 完成待验收（导入功能）
+
+- **内容**：
+  - `app/paths.ts` 新增 `importTmpDir`（`data/imports/`，启动即建，上传 zip 与解压目录都落在此）与 `importMarkerFile`（`data/imports/import.marker`）。
+  - `infrastructure/backup/snapshot.ts` 导出 `replaceDatabaseFile` 供换库复用；新增 `readAttachments`（只读返回附件 `id`/`filePath`/`fileSize`，逐条执行相对路径安全校验，不依赖 ZIP 条目检查）。
+  - 新增 `infrastructure/backup/import-marker.ts`：标记原子写（`.tmp-{uuid}` + rename）、读取、删除（删标记即唯一提交点）。
+  - 新增 `modules/data-transfer/import.service.ts`：解压 → 校验（manifest / SQLite 完整性 / 附件齐备 / `filePath` 安全）→ 进入 `importing` 全互斥窗 → 自动备份 → 写标记 → 关连接 → 换库 → 重开连接 + `runMigrations` + `swap` 重装配 → 附件复用/恢复 → 清孤儿 → 删标记 → 释放门禁；失败从备份回滚。
+  - 新增 `modules/data-transfer/import.routes.ts`：`POST /api/v1/import`，multer 落盘接收（上限 `MAX_IMPORT_PACKAGE_SIZE = 500MB`，与服务同源导出常量），导入结束后清理上传文件（清理失败仅告警，不影响导入结果）。
+  - 解压防护：Zip Slip 三重校验（条目名拒绝 NUL / 反斜杠 / 绝对路径 / 盘符 / `..` 段，再校验解析后仍在临时目录内）；解压大小限制单条目 1GB、累计 2GB，采用「中央目录 `uncompressedSize` 预检 + 实际写入字节计数」双层，防伪造声明值的 zip bomb。
+  - `yauzl` 由 devDependencies 移入 dependencies（导入解压为运行时依赖，非测试专用）。
+  - 门禁细节修正：`createBackup` 失败时释放门禁（正式数据尚未改动）；仅「回滚本身失败」才保留标记且不释放门禁（安全条件 1）。
+- **验证**：server `npm run type-check` 通过（exit 0）；server 全量测试 **15 文件 / 124 例通过**（本次未新增测试，基线不变；全量口径 18 文件 / 192 例含 web）。
+- **关键决策落地**：上传与前置校验在互斥窗外、可与导出并发（决策 4）；备份 + 换库 + 重装配 + 附件应用 + 清孤儿全程在 `importing` 全互斥窗内（决策 3）；删标记为唯一提交点（安全条件 2）；回滚失败不释放门禁（安全条件 1）；附件复用仍按 `filePath + fileSize`（PLAN §5），R09 已知边界不变。
+- **遗留问题**：启动期 `recoverIfNeeded` 与 failpoint 注入点未实现（属 D3-3）；导入专项测试（I/R/S/C）未编写（属 D3-3）；前端导入/导出入口未开始（属阶段 E）。
+- **下一步**：D3-3 中断恢复与后端完整验收（待 D3-2 验收确认后开始）。
+
+### 2026-12-24 D3-1 · 完成（基础设施与请求门禁）
+
+- **内容**：
+  - `infrastructure/database/provider.ts`：`DatabaseProvider` 持有可变 `{sqlite, db}`，提供 `swap` / `close` 与 `sqlite` getter；全部 Repository 与 `ExportService` 改为经 getter 注入，方法体零改动（A1 方案）。
+  - `app/request-gate.ts`：三态门（`idle` / `exporting` / `importing`），导出挡写、导入挡全部；导入/导出自身不计入在途等待排空；释放函数幂等（at-most-once）。
+  - `app/middleware.ts`：请求计数 `finish` / `close` 双注册，覆盖正常结束、异常结束与客户端断开三种结束方式。
+  - `createApp` 签名改为 `(db, sqlite, paths)`，唯一调用方 `index.ts` 同步。
+- **验证**：server type-check 通过；`request-gate.test.ts` 11 例、`provider.test.ts` 4 例通过；server 全量 15 文件 / 124 例全绿。
+- **关键决策落地**：换库后无组件继续使用旧连接——全项目盘点确认所有 Repository/Service 均通过 `DatabaseProvider` 间接访问，无直接持有固定连接。
+- **遗留问题**：无。
+- **下一步**：D3-2 导入功能。
 
 ### 2026-12-24 阶段 D3/D4 · 方案确认（进入实现）
 
@@ -21,7 +86,7 @@
   - **安全条件 1**：回滚失败 → 不释放门禁、保持应用不可用、保留标记、下次启动重试回滚。
   - **安全条件 2**：marker 删除是提交点；删除失败 → 不报告成功，进程内回滚使当前状态与下次启动一致。
   - **安全条件 3**：请求计数 at-most-once，覆盖正常结束、异常结束、客户端断开。
-- **文档更新**：PLAN §4 重排导入流程（先校验后备份）、§4/§9.3/D3/D4 落 A1 重装配与提交点语义；TEST 修正 S03 的 `manifest` 条目名、新增 S15/S16/S17。
+- **文档更新**：PLAN §4 重排导入流程（先校验后备份）、§4/§9.3/D3-1/D3-2/D3-3 落 A1 重装配与提交点语义；TEST 修正 S03 的 `manifest` 条目名、新增 S15/S16/S17。
 - **验证**：无（本轮仅更新实施方案与测试计划，未改代码）。
 - **下一步**：按阶段实施 D3 导入（待用户验收）。
 
@@ -37,21 +102,21 @@
   - `createApp` 签名由 `(db, attachmentsDir, dataDir)` 改为 `(db, sqlite, paths)`：导出需要 SQLite 句柄做一致性快照，唯一调用方 `index.ts` 已同步。
 - **验证**：server 与全量 type-check 通过；`npm run build -w @daylight/server` 通过；全量测试 18 文件 / 192 例通过（新增 `export.test.ts` E01–E08 共 8 例 + `export.routes.test.ts` 2 例）。
 - **关键决策落地**：导出全程只读，源库源附件不被修改；只导出「库内引用」的附件，孤儿文件不进包；回收站日记（`deleted_at` 非空）一并导出；`id` 与 `filePath` 原样保留；同一秒重复导出由文件名序号避免覆盖。
-- **遗留问题**：导出与 D1 备份共用同一并发前置条件（快照与附件复制之间存在时间差），需由 D3 的请求阻断保证期间无写操作；`exports/` 中超过 1 小时的 `.staging-*` / `.tmp-*` 残留会在下次导出开始时清理。
+- **遗留问题**：导出与 D1 备份共用同一并发前置条件（快照与附件复制之间存在时间差），需由 D3-1 的请求阻断保证期间无写操作；`exports/` 中超过 1 小时的 `.staging-*` / `.tmp-*` 残留会在下次导出开始时清理。
 - **下一步**：D3 导入（待 D2 验收确认后开始）。
 
 ### 2026-12-24 阶段 D1 · 完成待验收（备份 / 还原原语）
 
 - **内容**：
-  - `app/paths.ts` 仅新增 `backupsDir`（`data/backups/` 启动即建）。`exports/` 留给 D2、`.import-tmp/` 与 `import-in-progress.json` 留给 D3，不在 D1 创建用不到的目录。
+  - `app/paths.ts` 仅新增 `backupsDir`（`data/backups/` 启动即建）。`exports/` 留给 D2、`imports/` 与 `imports/import.marker` 留给 D3-2，不在 D1 创建用不到的目录。
   - 新增 `infrastructure/backup/snapshot.ts`：`snapshotDatabase`（WAL checkpoint + better-sqlite3 `.backup()` 生成一致快照）、`createBackup`（快照 → 复制附件 → 一致性校验 → 暂存目录 rename 提交）、`inspectDatabaseFile`（只读打开 + `PRAGMA integrity_check` + 返回附件清单并校验相对路径安全）、`restoreFromBackup`（校验备份 → 库「临时文件 + rename」原子替换并清除旧 WAL/SHM/回滚日志 → 附件「暂存目录 + 两次 rename」切换）。
   - 失败一律抛 `StorageError` 并清理暂存目录；备份目录全程只读，还原可重复执行。
   - **并发前置条件写进函数注释**：`createBackup` 要求调用方保证期间无并发写（快照与附件复制存在时间差）；`restoreFromBackup` 要求调用方先关闭连接、期间无请求读写正式目录、返回后重新打开。
   - **附件切换改为「先备好、再 rename」**：复制失败时正式目录完全不受影响；切换失败则把旧目录放回原位，避免留下半套数据。
   - **修正只读校验的副作用**：只读打开 WAL 模式的库会在库文件旁生成 `-wal`/`-shm`，校验后立即清除，保证备份目录内容稳定、不被写入。
 - **验证**：server type-check 通过；全量 type-check 通过；全量测试 16 文件 / 182 例通过（新增 8 例）；`npm run build -w @daylight/server` 通过。
-- **关键决策落地**：一致性校验保证「快照库引用的附件必须都在备份内」，避免产出不可还原的备份；还原前先校验备份完整，备份有问题时正式数据完全不动；还原不触碰导入标记（标记生命周期留给 D3/D4）。
-- **遗留问题**：还原要求调用方先关闭数据库连接（Windows 上打开中的库文件无法替换），该前置条件由 D3 的请求阻断 + D4 的启动期恢复保证；D1 自身不提供互斥锁。导出/导入路由与热切换装配尚未开始（D2/D3）。
+- **关键决策落地**：一致性校验保证「快照库引用的附件必须都在备份内」，避免产出不可还原的备份；还原前先校验备份完整，备份有问题时正式数据完全不动；还原不触碰导入标记（标记生命周期留给 D3-2/D3-3）。
+- **遗留问题**：还原要求调用方先关闭数据库连接（Windows 上打开中的库文件无法替换），该前置条件由 D3-1 的请求阻断 + D3-3 的启动期恢复保证；D1 自身不提供互斥锁。导出/导入路由与热切换装配尚未开始（D2/D3）。
 - **下一步**：D2 导出（待 D1 验收确认后开始）。
 
 ### 2026-12-24 阶段 C · 完成（DateNote 前端 C1–C3）
@@ -117,38 +182,42 @@ export.zip
 
 ### 4. 导入流程（分步，先准备后切换）
 
-**阶段 0 —— 前置校验（任一失败即中止，原数据不动）：**
+> 本节编号为**运行时步骤**（导入一次执行的内部顺序），与后文「实现计划」的实施阶段（`D3-1` / `D3-2` / `D3-3`）是两套互不相同的编号，不要混用。
+
+**运行时步骤 0 —— 前置校验（任一失败即中止，原数据不动）：**
 
 1. **二次确认**：UI 明确告知「将覆盖当前全部数据」。
-2. 解压 zip 到**临时目录**，全程防路径穿越（Zip Slip）。
-3. 校验 `manifest`：`formatVersion` 不兼容 → 拒绝（当前仅有 ZIP 格式版本 `EXPORT_FORMAT_VERSION`，无独立数据库 schema 版本校验）。
-4. 校验 `database.sqlite`：SQLite 完整性检查（`PRAGMA integrity_check`）不通过 → 拒绝。
-5. 校验附件清单：出现**重复附件 id** 或**重复 filePath** → 视为非法数据包，拒绝。
-6. 校验 `filePath` 安全：拒绝 `../`、绝对路径、越界路径、非法路径分隔符。
+2. 接收上传的 zip（上限 **500MB**，接收与后续 apply 分离），解压到**临时目录**（`imports/unzip-{uuid}/`），全程防路径穿越（Zip Slip：条目名拒绝绝对路径 / 盘符 / 反斜杠 / NUL / `..` 段，并校验解析后仍落在临时目录内）。
+3. **解压大小限制**：单条目上限 **1GB**、全部条目累计上限 **2GB**。先按中央目录声明的 `uncompressedSize` 预检（零 IO），再按实际写入字节计数二次拦截（声明值可被伪造，防 zip bomb）；超限拒绝导入。
+4. 校验 `manifest`：`formatVersion` 不兼容 → 拒绝（当前仅有 ZIP 格式版本 `EXPORT_FORMAT_VERSION`，无独立数据库 schema 版本校验）。
+5. 校验 `database.sqlite`：SQLite 完整性检查（`PRAGMA integrity_check`）不通过 → 拒绝。
+6. 校验附件清单：出现**重复附件 id** 或**重复 filePath** → 视为非法数据包，拒绝。
+7. 校验 `filePath` 安全：拒绝 `../`、绝对路径、越界路径、非法路径分隔符。**该校验从数据库内读取的 `filePath` 独立执行，不依赖 ZIP 条目路径检查**。
 
-**阶段 0.5 —— 自动备份（仅在前置校验全部通过后执行，坏包不触发备份）：**
+**运行时步骤 0.5 —— 自动备份（仅在前置校验全部通过后执行，坏包不触发备份）：**
 
-7. **自动备份**当前本地数据（数据库 + 附件）；备份失败 → 中止导入。
+8. **自动备份**当前本地数据（数据库 + 附件）；备份失败 → 中止导入（正式数据尚未改动，可直接释放门禁）。
 
-**阶段 1 —— 准备（临时区，未触碰正式数据）：**
+**运行时步骤 1 —— 准备（临时区，未触碰正式数据）：**
 
-8. 按 `filePath` 将包内附件准备到临时附件目录，逐条执行「复用 / 恢复」判定（见 §5）。
+9. 附件**不预先复制**到独立暂存目录：包内附件已在临时解压目录 `imports/unzip-{uuid}/attachments/` 就位，直接作为复制来源。复用/恢复判定与物理复制统一放到运行时步骤 2 的窗内执行——既省掉一次全量复制，也避免「窗外复制好的附件」被窗外的并发写污染。本步骤只完成「包内附件齐备 + `filePath` 安全」的确认。
 
-**阶段 2 —— 切换（临界步骤，全程处于 importing 全互斥窗口）：**
+**运行时步骤 2 —— 切换（临界步骤，全程处于 importing 全互斥窗口）：**
 
-9. 进入 `importing` 全互斥窗口（挡全部业务请求、排空在途请求），自动备份与本阶段合并同一窗口（决策 3）。
-10. 关闭当前 SQLite 连接，用包内 `database.sqlite` 整体替换本地数据库（`replaceDatabaseFile` + 清理旧 WAL/SHM 附属文件）。
-11. 重开连接（`createDb`），并对新库幂等执行 `runMigrations`（迁移安全网）。
-12. 通过 `DatabaseProvider.swap` 重装配，使所有 Repository/Service 自动使用新连接（A1 getter 间接层，方法体零改动）。
-13. 应用附件（复用/恢复判定见 §5）。
-14. 清理**孤儿附件**（不再被新库引用的旧附件）。
+10. 进入 `importing` 全互斥窗口（挡全部业务请求、排空在途请求），并把运行时步骤 0.5 的自动备份纳入同一窗口（决策 3：备份与切换之间不允许插入写操作）。
+11. 关闭当前 SQLite 连接，用包内 `database.sqlite` 整体替换本地数据库（`replaceDatabaseFile` + 清理旧 WAL/SHM 附属文件）。
+12. 重开连接（`createDb`），并对新库幂等执行 `runMigrations`（迁移安全网）。
+13. 通过 `DatabaseProvider.swap` 重装配，使所有 Repository/Service 自动使用新连接（A1 getter 间接层，方法体零改动）。
+14. 应用附件（复用/恢复判定见 §5）。
+15. 清理**孤儿附件**（不再被新库引用的旧附件）。
 
-**阶段 3 —— 失败处理：**
+**运行时步骤 3 —— 失败处理：**
 
 - 换库之前的任何失败 → 丢弃临时目录，原数据库与附件保持导入前状态、可继续使用。
 - 换库/重装配失败（文件占用 / 权限不足 / 迁移失败）→ 从自动备份回滚，原数据库可用。
 - **仅在导入成功（删标记）后**清理孤儿附件；失败时**不得清理**。
 - 回滚失败 → 不释放门禁、保持应用不可用、保留标记，下次启动重试（见 §9.3 安全条件）。
+- 临时目录或上传 zip 清理失败 → 仅记录告警，**不改变导入结果**（成功仍是成功，失败仍是原失败）。
 
 ### 5. 附件复用判定
 
@@ -167,6 +236,11 @@ export.zip
 - 覆盖语义 = **结果语义**（导入后 = 数据包内容）：由「数据库整体替换 + 附件复用」两层配合达成。
 - **不做逐条合并**、不按 `date`/`id` 对齐 diff、不引入冲突解决 UI、不依赖时钟或逻辑时钟。
 - 核心不变量：**数据库替换成功之前，绝不提前删除或覆盖原数据库与附件目录**。
+- **资源限制**（防止恶意/异常数据包耗尽磁盘）：
+  - 上传包上限 **500MB**（multer 落盘接收，常量 `MAX_IMPORT_PACKAGE_SIZE`，服务与路由共用同一常量）。
+  - 解压后单条目上限 **1GB**、全部条目累计上限 **2GB**；「中央目录声明值预检 + 实际写入字节计数」双层，声明值可伪造，必须实测兜底。
+  - 超限一律按校验失败拒绝导入，正式数据不动。
+- **清理容错**：临时解压目录与上传 zip 的清理失败只记录告警，不得把已成功的导入报告为失败，也不得掩盖原始错误。
 
 ### 7. 关键设计决策与边界
 
@@ -189,15 +263,21 @@ export.zip
 ├── database/daylight.db（+ -wal / -shm）
 ├── attachments/
 ├── logs/
-├── backups/{时间戳}/        # 导入前自动备份（database/ + attachments/ 全量副本）
-├── .import-tmp/             # 导入临时解压/暂存区（与正式目录同卷，保证 rename 原子）
-└── import-in-progress.json  # 导入状态标记
+├── backups/{时间戳}/          # 导入前自动备份（database/ + attachments/ 全量副本）
+└── imports/                   # 导入临时区（与正式目录同卷，保证 rename 原子）
+    ├── upload-{uuid}.zip      # 上传接收的原始数据包，导入结束即删
+    ├── unzip-{uuid}/          # 解压出的 manifest / database.sqlite / attachments/
+    └── import.marker          # 导入状态标记（存在即代表有未完成的导入）
 ```
+
+- 实现对应 `DataPaths.importTmpDir`（`imports/`）与 `DataPaths.importMarkerFile`（`imports/import.marker`），两者在 `resolvePaths` 时即创建。
+- 标记放在 `database/`、`attachments/` 之外，不受换库与附件切换影响。
 
 #### 9.2 标记如何持久化
 
-- 单标记文件 `import-in-progress.json`，**原子写**（先写 `.tmp` 再 rename），放在 `database/`、`attachments/` 之外，不受替换操作影响。
-- 内容极简：`{ "backupDir": "...", "phase": "..." }`；`phase` 仅用于诊断日志，**恢复逻辑不依赖它**（恢复永远回滚，从不前进续跑）。
+- 单标记文件 `imports/import.marker`，**原子写**（先写 `.tmp-{uuid}` 再 rename），失败时清理临时文件、不留下半个标记。
+- 内容极简：`{ "backupDir": "...", "startedAt": "..." }`。`backupDir` 是回滚的唯一还原源；`startedAt` 仅用于诊断日志。
+- **不保存运行时阶段字段**：恢复逻辑永远回滚、从不前进续跑，因此不需要知道导入停在哪一步；需要精确制造「换库成功、附件未应用」中断时，由 test-only failpoint 回调触发（见 §9.6），不依赖标记内容。
 - 生命周期：**自动备份成功后才写标记**；**导入全部完成才删标记**。
 
 #### 9.3 什么时候算「导入成功」
@@ -214,6 +294,7 @@ export.zip
 - 删标记之前的任何一步中断，均视为「未完成导入」，下次启动一律回滚（永不续跑）。
 - **安全条件 1（回滚失败）**：若进程内回滚失败，**不得释放 `importing` 门禁继续提供服务**——保持应用不可用（全部业务请求 503）、保留标记，下次启动仍尝试回滚。绝不能在数据状态不确定时继续运行。
 - **安全条件 2（marker 删除失败）**：删标记是提交点；删除失败 → **不向调用方报告成功**，进程内立即回滚（还原备份 + 重装配），使当前运行状态与下次启动的恢复行为一致。
+- **边界补充**：自动备份本身失败时，正式数据尚未改动、也没有标记，此时**直接释放门禁**（不进入回滚路径），避免把可恢复的失败变成应用不可用。
 
 #### 9.4 下次启动如何检测并恢复
 
@@ -235,16 +316,15 @@ export.zip
 #### 9.6 测试「换库成功、附件未应用」的中断
 
 - 导入与恢复抽成**可注入的纯函数**：`importPackage(pkg, paths, { failpoint? })`（`failpoint` 为测试专用回调，默认 no-op）与 `recoverFromInterruptedImport(paths)`。
-- 测试流程：造数据 → 导出包 → 启动导入并在 `phase === 'db-swapped'` 触发 failpoint 中断 → 断言「标记存在、库已替换、附件未就位」→ 调用恢复函数 → 断言「数据库与附件完全等于导入前备份状态」。
+- 测试流程：造数据 → 导出包 → 启动导入，在「换库完成、附件应用之前」这一步由 failpoint 回调触发中断 → 断言「标记存在、库已替换、附件未就位」→ 调用恢复函数 → 断言「数据库与附件完全等于导入前备份状态」。
+- 中断点由 failpoint 的步骤名标识（如 `db-swapped`），**不写入标记文件**：标记只承载 `{backupDir, startedAt}`，恢复不读阶段字段。
 - 与 `TEST_v0.2.md` 的 S08（导入过程中断）/ S09（数据库替换失败）对齐。
 
-#### 9.7 执行顺序（供实施）
+#### 9.7 执行顺序（供实施，已按 D3-1 / D3-2 / D3-3 落位）
 
-1. 抽「备份/还原」原语（WAL checkpoint 后用 better-sqlite3 `.backup()` 生成一致快照 → 复制 `database/` + `attachments/`），导入与恢复共用。
-2. 按 §9.3 顺序实现导入（含标记的写/删时机）。
-3. 实现启动期 `recoverIfNeeded`。
-4. 加 failpoint 注入点（test-only）。
-5. 编写中断恢复测试，并与 `TEST_v0.2.md` S08/S09/S15/S16/S17 对齐。
+1. **D3-1**：抽「备份/还原」原语（WAL checkpoint 后用 better-sqlite3 `.backup()` 生成一致快照 → 复制 `database/` + `attachments/`），并落地 `DatabaseProvider` 与 `RequestGate`（导入与恢复共用原语）。
+2. **D3-2**：按 §9.3 顺序实现导入（含标记的写/删时机、上传与解压大小限制、Zip Slip 防护、附件复用/恢复、孤儿清理）。
+3. **D3-3**：实现启动期 `recoverIfNeeded`；加 failpoint 注入点（test-only）；编写中断恢复测试，并与 `TEST_v0.2.md` S08/S09/S15/S16/S17/S18 对齐。
 
 ---
 
@@ -332,7 +412,7 @@ export.zip
 #### D1 备份 / 还原原语
 
 - **涉及范围：** WAL checkpoint 后用 better-sqlite3 `.backup()` 生成一致快照，备份目录内存放 `database.sqlite` + `attachments/`（快照替代整目录复制，避免 WAL 未合并的库被直接拷走）；提供 `restore` 反向还原。导入前自动备份与中断恢复共用。
-- **路径：** 本步骤只新增 `backups/` 一个目录（`DataPaths.backupsDir`）。`exports/` 由 D2 引入，`.import-tmp/` 与 `import-in-progress.json` 由 D3 引入，避免提前创建用不到的目录。
+- **路径：** 本步骤只新增 `backups/` 一个目录（`DataPaths.backupsDir`）。`exports/` 由 D2 引入，`imports/` 与 `imports/import.marker` 由 D3-2 引入，避免提前创建用不到的目录。
 - **验收标准：**
   - [x] 备份可完整还原到导入前状态（数据库 + 附件一致）。
 
@@ -342,21 +422,49 @@ export.zip
 - **验收标准：**
   - [x] E01–E08（空库、多图、回收站、特殊字符、中断、重复导出）。
 
-#### D3 导入
+> **D3 拆分为三个实施步骤**（按依赖顺序推进，每步完成即验收）。命名统一用 `D3-1` / `D3-2` / `D3-3`，与 §4 的「运行时步骤 0 / 0.5 / 1 / 2 / 3」明确区分；原 D4「中断恢复」并入 D3-3，因为中断恢复与后端完整验收本就是同一收尾步骤。
 
-- **涉及范围：** 解压到临时目录 → 校验（`formatVersion` / SQLite 完整性 / 附件清单 / 路径安全）→ 附件复用/恢复 → 最后换库（关闭连接 → 替换 → 重开 + `runMigrations` + `DatabaseProvider.swap` 重装配）→ 清孤儿；写/删 `import-in-progress.json` 标记。
-- **新增基础设施：**
-  - `DatabaseProvider`（可变 `{sqlite, db}` + `swap`），Repository 改 getter 注入、方法体零改动，`ExportService` 的 `sqlite` 改 getter。
-  - `RequestGate` 三态（`idle` / `exporting` / `importing`）：导出挡写、导入挡全部；导入请求自身不进在途计数。
-  - 导入路由（上传 500MB 接收与 apply 分离）；yauzl 解压 + Zip Slip 防护（yauzl 移入 dependencies）。
+#### D3-1 基础设施与请求门禁
+
+- **涉及范围：**
+  - `DatabaseProvider`（可变 `{sqlite, db}` + `swap` / `close`），Repository 改 getter 注入、方法体零改动，`ExportService` 的 `sqlite` 改 getter。
+  - `RequestGate` 三态（`idle` / `exporting` / `importing`）：导出挡写、导入挡全部；导入/导出请求自身不进在途计数；释放函数幂等（at-most-once）。
+  - 请求计数中间件：`finish` / `close` 双注册，覆盖正常结束、异常结束与客户端断开。
 - **验收标准：**
-  - [ ] I01–I06、R01–R09、S01–S17、C01–C10、N11。
+  - [x] 换库后无任何组件继续使用旧连接（全项目盘点：Repository/Service 均经 `DatabaseProvider` 间接访问）。
+  - [x] 门禁三态与计数 at-most-once 单测通过（`request-gate.test.ts` 11 例、`provider.test.ts` 4 例）。
 
-#### D4 中断恢复
+#### D3-2 导入功能
 
-- **涉及范围：** `recoverIfNeeded` 接入启动（`createDb` 前）；幂等回滚；failpoint 注入点（test-only）；marker 删除失败提交点语义与回滚失败「保持不可用」处理（安全条件 1/2）；请求计数 at-most-once（安全条件 3）。
+- **涉及范围：** 上传接收 → 解压到 `imports/unzip-{uuid}/` → 校验（`formatVersion` / SQLite 完整性 / 附件齐备 / 附件 `id` 与 `filePath` 去重 / 数据库内 `filePath` 安全）→ 进入 `importing` 全互斥窗 → 自动备份 → 写 `imports/import.marker` → 关闭连接 → 换库（`replaceDatabaseFile`）→ 重开连接 + `runMigrations` + `DatabaseProvider.swap` 重装配 → 附件复用/恢复（源为临时解压目录，窗内复制）→ 清孤儿 → 删标记（提交点）→ 释放门禁；失败从备份回滚。
+  - 导入路由：`POST /api/v1/import`，上传 **500MB** 接收与 apply 分离（`MAX_IMPORT_PACKAGE_SIZE` 常量与服务同源）。
+  - `yauzl` 解压（由 devDependencies 移入 dependencies）+ Zip Slip 三重校验（条目名 + 解析后包含性 + 数据库 `filePath` 独立校验）。
+  - 解压大小限制：单条目 1GB / 累计 2GB，中央目录声明值预检 + 实际写入字节计数双层。
+  - 清理容错：临时目录与上传 zip 清理失败仅告警，不改变导入结果。
 - **验收标准：**
-  - [ ] S08/S09/S15/S16/S17 及 §9.6「换库成功、附件未应用」中断场景可恢复。
+  - [x] 服务层专项测试：`import.service.test.ts` 22 例（I01 主流程与提交点、R06 附件复用、R08 大小不一致覆盖、S02–S06 包结构与数据校验、S09 迁移失败回滚、S12 数据库内非法路径、S13a–S13d Zip Slip、S14a/S14b 重复 filePath/id、S18a/S18b 解压大小、F01 备份失败语义、G01/G02 门禁互斥）。
+  - [x] 标记专项测试：`import-marker.test.ts` 6 例（M01–M06，原子写 / 损坏报错 / 覆盖写 / 删除幂等）。
+  - [x] 路由专项测试：`import.routes.test.ts` 6 例（RT1–RT6，含真实导出包往返导入与导入期间业务 503）。
+  - [x] server type-check 通过；server 全量 23 文件 / 241 例基线不破（含 web）。
+  - [x] 上传 500MB 上限、Zip Slip 拦截、解压大小超限拒绝均生效（对应 S13/S18；测试以注入上限验证，生产默认值不变）。
+  - [x] 失败回滚后原数据与导入前完全一致（S09 迁移失败回滚、F01 备份失败释放门禁且不写标记）。
+  - [ ] 端到端/多轮场景（I04–I06、R01–R05、R09、N11）与中断恢复场景（S15–S17、C01–C10）→ 归 D3-3 完整验收。
+
+#### D3-3 中断恢复与后端完整验收
+
+- **涉及范围：**
+  - `recoverIfNeeded` 接入启动（`createDb` 之前）：标记存在 → 按 `backupDir` 回滚（还原数据库 + 附件）→ 删标记 → 继续启动。
+  - failpoint 注入点（test-only）：导入抽成 `importPackage(pkg, paths, { failpoint })` 可注入纯函数，支持「换库成功、附件未应用」等中断点；标记不含阶段字段。
+  - marker 删除失败提交点语义（安全条件 2）、回滚失败「保持不可用」（安全条件 1）、请求计数 at-most-once 端到端确认（安全条件 3）。
+  - 导入专项测试补齐剩余部分：D3-2 已覆盖 I01、R06/R08、S02–S06、S09、S12–S14、S18、M01–M06 与路由层 RT1–RT6；本步只补 C01–C10、I04–I06、R01–R05/R09、N11 及中断恢复相关 S08/S15–S17。
+- **验收标准：**
+  - [ ] S01–S18、C01–C10、N11 全部覆盖（其中 S02–S06、S09、S12–S14、S18、I01、R06/R08 已在 D3-2 完成）。
+  - [ ] S08/S09/S15/S16/S17/S18 及 §9.6「换库成功、附件未应用」中断场景可恢复。
+  - [ ] 导入成功、失败回滚、重启恢复三条路径均有自动化测试覆盖。
+
+#### ~~D4 中断恢复~~ → 已并入 D3-3
+
+原 D4「中断恢复」不再单独成步：中断恢复的启动接线、failpoint 注入与后端全量验收同属 D3-3，拆分执行反而会造成「恢复未接启动」的半成品状态。上文 D3-3 已完整承载其范围与验收标准。
 
 ### 阶段 E：导入导出前端
 

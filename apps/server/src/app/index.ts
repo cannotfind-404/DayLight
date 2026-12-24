@@ -19,6 +19,8 @@ import { AttachmentService } from '../modules/attachment/attachment.service.js';
 import { createAttachmentRouter } from '../modules/attachment/attachment.routes.js';
 import { ExportService } from '../modules/data-transfer/export.service.js';
 import { createExportRouter } from '../modules/data-transfer/export.routes.js';
+import { ImportService } from '../modules/data-transfer/import.service.js';
+import { createImportRouter } from '../modules/data-transfer/import.routes.js';
 import type { DataPaths } from './paths.js';
 
 // 应用版本：与 package.json 对齐，供 /api/v1/system/info 返回（v0.1 暂用常量，后续可改为读取构建注入值）
@@ -48,6 +50,10 @@ export function createApp(provider: DatabaseProvider, paths: DataPaths) {
   // 导出 / 导入：挂在门禁之外，自身请求不计入等待排空；通过 gate 与业务请求互斥
   const exportService = new ExportService(provider, paths, APP_VERSION);
   app.use('/api/v1/export', createExportRouter(exportService, gate));
+
+  // 导入：同样挂在门禁之外（上传与校验不占用等待排空），内部仅在备份+换库+重装配阶段持有 importing 互斥窗
+  const importService = new ImportService(provider, paths);
+  app.use('/api/v1/import', createImportRouter(importService, gate));
 
   // 请求门禁：导入/导出维护期间阻断业务请求（写请求在导出期间、全部请求在导入期间返回 503）
   app.use(createGateMiddleware(gate));
