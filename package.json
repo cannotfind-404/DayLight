@@ -14,8 +14,8 @@
         "dev": "concurrently -n web,server -c blue,green \"npm:dev:web\" \"npm:dev:server\"",
         "dev:web": "npm run dev -w @daylight/web",
         "dev:server": "npm run dev -w @daylight/server",
-        "build": "npm run build -w @daylight/server && npm run build -w @daylight/web",
-        "type-check": "npm run type-check -w @daylight/contracts && npm run type-check -w @daylight/server && npm run type-check -w @daylight/web",
+        "build": "npm run build -w @daylight/contracts && npm run build -w @daylight/server && npm run build -w @daylight/web",
+        "type-check": "npm run build -w @daylight/contracts && npm run type-check -w @daylight/contracts && npm run type-check -w @daylight/server && npm run type-check -w @daylight/web",
         "test": "vitest run"
     },
     "devDependencies": {
