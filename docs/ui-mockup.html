@@ -1,3 +1,7 @@
+<!-- 说明：本文件是纯视觉原型，仅作视觉/布局基准。
+     交互与行为（例如日历为纵向连续多年画布：滚轮纵向平移、Ctrl+滚轮/双指缩放、
+     拖拽平移，而非翻页）一律以真实前端实现与 UI_DESIGN_v0.2.md §8.3/§9.3 为准。 -->
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -140,6 +144,7 @@
     min-width: 900px;
   }
   .month-card {
+    min-width: 0;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--r-lg);
@@ -165,11 +170,12 @@
   }
   .days {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 1px;
   }
   .day {
-    aspect-ratio: 1 / 1;
+    min-width: 0;
+    min-height: 40px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -180,6 +186,7 @@
     border-radius: var(--r-sm);
     position: relative;
     cursor: pointer;
+    overflow: hidden;
     transition: background .12s;
   }
   .day.other-month { color: var(--tertiary); cursor: default; }
@@ -210,13 +217,13 @@
   }
   .day-note {
     font-size: 8px;
-    line-height: 1.15;
+    line-height: 1.2;
     color: var(--tertiary);
-    max-width: calc(100% - 4px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 100%;
     padding: 0 2px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    text-align: center;
   }
   .day.selected .day-note { color: rgba(255,255,255,.85); }
 
