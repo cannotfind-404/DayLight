@@ -1189,16 +1189,16 @@ AI 开发助手在开发过程中必须遵守：
 - [x] 没有提前引入不必要的分布式基础设施。
 - [x] 后续新增模块不需要重写整个应用基础架构。
 
-**v0.2 新增验收项（待实现验证）：**
+**v0.2 新增验收项（✅ 已实现并验证，2026-12-25）：**
 
-- [ ] DateNote 数据模型对齐 `date_marker`（`date` 唯一），与日记、颜色标记相互独立。
-- [ ] DateNote 30 字符限制在前端 `maxlength=30` 与后端 Zod 双层生效，超长提交被拒绝。
-- [ ] 导出包包含 `manifest` / `database.sqlite` / `attachments/`，并原样保留记录 `id` 与附件 `filePath`。
-- [ ] 导入采用数据库整体替换 + 附件复用（覆盖语义），不做逐条合并或按 `date`/`id` 对齐 diff。
-- [ ] 附件复用判据为 `filePath + fileSize`；「同 `filePath` 同 `fileSize` 异内容」标记为已知边界，不作为 PASS 用例（TEST R09）。
-- [ ] 导入前自动备份（失败中止）+ 二次确认 + schema 版本校验 + SQLite 完整性校验。
-- [ ] 导入失败整体回滚，不产生半套数据；导入成功清理孤儿附件且不误删新库引用文件。
-- [ ] 路径安全：拒绝非法 `filePath` 与 zip 路径穿越，解压不得写出附件目录之外。
+- [x] DateNote 数据模型对齐 `date_marker`（`date` 唯一），与日记、颜色标记相互独立。
+- [x] DateNote 30 字符限制在前端 `maxlength=30` 与后端 Zod 双层生效，超长提交被拒绝。
+- [x] 导出包包含 `manifest` / `database.sqlite` / `attachments/`，并原样保留记录 `id` 与附件 `filePath`。
+- [x] 导入采用数据库整体替换 + 附件复用（覆盖语义），不做逐条合并或按 `date`/`id` 对齐 diff。
+- [x] 附件复用判据为 `filePath + fileSize`；「同 `filePath` 同 `fileSize` 异内容」标记为已知边界，不作为 PASS 用例（TEST R09）。
+- [x] 导入前自动备份（失败中止）+ 二次确认 + schema 版本校验 + SQLite 完整性校验。
+- [x] 导入失败整体回滚，不产生半套数据；导入成功清理孤儿附件且不误删新库引用文件。
+- [x] 路径安全：拒绝非法 `filePath` 与 zip 路径穿越，解压不得写出附件目录之外。
 
 ---
 
