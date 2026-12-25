@@ -56,6 +56,9 @@ describe('import route', () => {
   let gate: RequestGate;
   let service: ImportService;
   const servers: Server[] = [];
+  // /test/slow 的真实事件序记录：用于断言「客户端断开只触发 close、不触发 finish」
+  let slowFinished = false;
+  let slowClosed = false;
 
   beforeEach(() => {
     rootDir = join(tmpdir(), `daylight-import-route-test-${randomUUID()}`);
@@ -94,6 +97,8 @@ describe('import route', () => {
 
   // 装配顺序与 createApp 一致：导入路由在门禁之前，业务路由在门禁之后
   function buildTestApp(options: ImportRouterOptions = {}): express.Express {
+    slowFinished = false;
+    slowClosed = false;
     const app = express();
     app.use(express.json());
     app.use(requestId);
@@ -106,6 +111,25 @@ describe('import route', () => {
     app.use(createGateMiddleware(gate));
     app.get('/api/v1/journals', (_req, res) => {
       res.json(ok([]));
+    });
+    // 测试专用业务路由（位于门禁内），用于制造真实的事件序：
+    // - boom：处理函数抛错 → errorHandler 返回 500，响应仍正常 finish
+    // - slow：延迟响应，便于客户端中途断开，只触发 close 不触发 finish
+    app.get('/api/v1/test/boom', (_req, _res, next) => {
+      next(new Error('boom'));
+    });
+    app.get('/api/v1/test/slow', (_req, res) => {
+      const timer = setTimeout(() => {
+        if (!res.writableEnded && !res.destroyed) res.json(ok({ slow: true }));
+      }, 400);
+      res.once('finish', () => {
+        slowFinished = true;
+        clearTimeout(timer);
+      });
+      res.once('close', () => {
+        slowClosed = true;
+        clearTimeout(timer);
+      });
     });
 
     app.use(notFound);
@@ -248,4 +272,68 @@ describe('import route', () => {
     expect(payload.error.message).toMatch(/upload failed: LIMIT_UNEXPECTED_FILE/);
     expectNoUploadLeftovers();
   });
+
+  it(
+    'RT7 keeps the gate counter at-most-once across real finish / error / close lifecycles',
+    async () => {
+      const baseUrl = await startServer();
+
+      // 1) 三个正常请求：Node 对成功响应会先 finish 再 close（双触发路径）
+      const normal = await Promise.all([
+        fetch(`${baseUrl}/api/v1/journals`),
+        fetch(`${baseUrl}/api/v1/journals`),
+        fetch(`${baseUrl}/api/v1/journals`),
+      ]);
+      for (const response of normal) {
+        expect(response.status).toBe(200);
+        await response.json();
+      }
+
+      // 2) 处理函数抛错的请求：走 errorHandler 返回 500，响应仍正常 finish
+      const failed = await fetch(`${baseUrl}/api/v1/test/boom`);
+      expect(failed.status).toBe(500);
+      await failed.json();
+
+      // 3) 客户端中途断开：只触发 close，不触发 finish
+      const controller = new AbortController();
+      const pending = fetch(`${baseUrl}/api/v1/test/slow`, { signal: controller.signal });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      controller.abort();
+      await expect(pending).rejects.toBeDefined();
+      // 断开由客户端发起，服务端感知 close 是异步的，留出事件回传时间
+      await waitFor(() => slowClosed);
+
+      // 先确认真实事件序符合预期：断开只触发 close，不触发 finish。
+      // 否则后面的「计数未泄漏」结论可能只是事件没触发导致的假绿。
+      expect(slowClosed).toBe(true);
+      expect(slowFinished).toBe(false);
+
+      // 计数必须已归零：正数泄漏会让 acquire 永远等不到排空，负数泄漏会让 active === 0 永不成立
+      const entered = await Promise.race([
+        gate
+          .acquire('importing')
+          .then((release) => ({ acquired: true as const, release })),
+        new Promise<{ acquired: false }>((resolve) =>
+          setTimeout(() => resolve({ acquired: false }), 500),
+        ),
+      ]);
+      expect(entered.acquired).toBe(true);
+      if (!entered.acquired) return;
+      entered.release();
+      expect(gate.current).toBe('idle');
+
+      // 计数未泄漏时，真实导入仍能完成（acquire 不会卡在等待排空）
+      const exported = await createExportZip(provider.sqlite, paths, { appVersion: '0.1.0' });
+      const response = await postPackage(baseUrl, readFileSync(exported.zipFile));
+      expect(response.status).toBe(200);
+      expect(gate.current).toBe('idle');
+
+      // 导入结束后业务请求恢复，说明门禁没有因计数泄漏而永久卡死
+      const resumed = await fetch(`${baseUrl}/api/v1/journals`);
+      expect(resumed.status).toBe(200);
+      await resumed.json();
+      expectNoUploadLeftovers();
+    },
+    15_000,
+  );
 });

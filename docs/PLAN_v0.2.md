@@ -1,7 +1,7 @@
 # Daylight v0.2 开发计划（PLAN.md）
 
 > **版本：** v0.2
-> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1/D2 已验收，D3-1 已完成，D3-2 已完成，D3-3 未开始）
+> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1/D2 已验收，D3-1 已完成，D3-2 已验收，D3-3 已验收）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.2.md` / `docs/TECH_DESIGN_v0.2.md` / `docs/UI_DESIGN_v0.2.md` / `docs/DATA_MODEL.md`
 > **核心目标：** 在 v0.1 基础上实现 DateNote（日期笔记）与全量数据导入/导出。
 
@@ -10,6 +10,20 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-25 D3-3 · 验收通过（中断恢复与后端完整验收）
+
+- **内容**（按微步骤 0 → 3 推进）：
+  - **微步骤 0（S07 缺口）**：`import.service.ts` 新增 `assertAttachmentSizes`——在结构校验阶段比对包内附件实际字节数与数据库记录声明的 `fileSize`，不一致即 `ValidationError`，覆盖「截断」与「膨胀」两种损坏；仍在互斥窗外执行，正式数据零改动。方案 A：不改动 D2 已验收的导出逻辑。
+  - **微步骤 1（启动期恢复）**：新增 `infrastructure/backup/recover.ts` 的 `recoverIfNeeded(paths)`：无标记 → 清理 `imports/` 残留后返回；有标记 → 校验 `backupDir` 必须位于 `backups/` 内（越界拒绝）→ `restoreFromBackup`（还原数据库 + 附件）→ 删标记 → 清理导入临时产物。`index.ts` 在 `createDb` **之前**调用，失败时记录 `import_recovery_failed` 并 `process.exit(1)` 拒绝启动，绝不打开半替换的库。
+  - **微步骤 2（failpoint）**：`ImportService.import(zipFile, gate, options?)` 新增 test-only 注入：`failpoint(step, ctx)` 支持 `marker-written` / `db-swapped` / `attachments-applied` / `before-rollback` 四个中断点，`removeMarker` 替换提交点删标记动作；`SimulatedCrash` 表示「进程被杀」——跳过进程内回滚、保留标记、不释放门禁，交由启动期恢复兜底。生产调用不传 options 即默认行为，主流程零改动。
+  - **微步骤 3（一致性/多轮 + 文档）**：新增 `roundtrip.test.ts` 20 例，全部走真实导出包 + 真实导入（不 mock 打包/解压），两台「设备」各自持有独立 `dataDir`（真实 SQLite + 真实附件目录）：R01–R05 多轮交接与附件复用（R05 覆盖「彻底删除后不再被引用的附件在目标设备被安全清理」）、I04–I06 回收站导入/恢复/彻底删除、R09 同大小异内容已知边界、C01–C10 一致性（关联/标记/空附件/大量数据/近上限大图/重启/失败后重启）、N11 日期笔记。
+- **验证**：server type-check 通过（exit 0）；新增 `recover.test.ts` 6 例 + `roundtrip.test.ts` 20 例 + `import.routes.test.ts` RT7 1 例，`import.service.test.ts` 由 22 增至 27 例（新增 S07/S08/S10/S15/S16），全部通过；全量 `npm test` **25 文件 / 273 例通过**（D3-2 基线 23 文件 / 241 例 + 本次 2 文件 / 26 例 + 导入服务新增 5 例 + RT7 1 例，无回归）。C07 以 1000 篇日记 + 1000 张图片跑通并打印耗时基线（本机约 19s）。
+- **关键决策落地**：校验层全部前置在互斥窗外（S07 校验失败时目标库与附件零改动）；恢复严格先于 `createDb`；恢复幂等（备份目录全程只读，中断重跑结果一致）；唯一提交点仍是删标记，删标记失败不报成功且进程内回滚；回滚失败保留标记 + 不释放门禁（安全条件 1）。
+- **测试有效性**：RT7（S17 真实事件序）做过变异验证——临时移除 `request-gate.begin` 的幂等守卫后 RT7 失败（`acquire('importing')` 超时，证明计数泄漏被捕获），随后已还原生产代码（`git diff` 中 `request-gate.ts` 无改动）。RT7 内还断言 `slowFinished === false && slowClosed === true`，确保「客户端断开」确实只走 `close` 路径，避免事件未触发导致的假绿。
+- **文档同步**：D3-3 的 failpoint 描述由「抽成 `importPackage` 纯函数」校正为实际实现（注入点在 `ImportService.import` 的 `options` 上）；§9.6 同步；勾选 D3-2/D3-3 中已完成的验收项。
+- **遗留问题**：S11（磁盘空间不足）按用户决定定为**人工验证项**，已在 `TEST_v0.2.md` S11 标注验证方式。前端导入/导出入口属阶段 E，未开始。
+- **下一步**：阶段 E（导入导出前端），等待用户指示后开始。
 
 ### 2026-12-24 D3-2 · 验收通过（导入功能）
 
@@ -310,12 +324,12 @@ export.zip
 
 - 核心不变量：**备份目录在恢复期间只读、永不被改动**；恢复 = 从备份「复制」回正式目录，天然幂等（中断 → 标记还在 → 下次再复制，源不变、结果一致）。
 - 提交点仍是「删标记」，且严格排在数据库、附件**都**还原完成之后。
-- 数据库还原用「临时文件 + rename」保证单文件原子；附件还原用「删旧 + 复制备份」（可中断，幂等重跑即自愈）。
+- 数据库还原用「临时文件 + rename」保证单文件原子；附件还原用「复制到暂存目录 → 两次 rename 切换」（对应 `replaceAttachments`）：备份附件先完整复制到 `<目标>.restore-{uuid}`，再把正式目录改名为 `<目标>.previous-{uuid}`、把暂存目录改名为正式目录，最后尽力清理旧目录（失败只告警）。复制失败时正式附件目录完全不受影响，切换失败则把旧目录放回原位；整体可中断，幂等重跑即自愈。
 - 防御性兜底：标记存在但 `backupDir` 缺失/损坏时，不静默继续，明确报错让用户处理（正常顺序下不会发生，因「备份失败即中止、不写标记」）。
 
 #### 9.6 测试「换库成功、附件未应用」的中断
 
-- 导入与恢复抽成**可注入的纯函数**：`importPackage(pkg, paths, { failpoint? })`（`failpoint` 为测试专用回调，默认 no-op）与 `recoverFromInterruptedImport(paths)`。
+- 导入与恢复以**可注入**的形式实现：`ImportService.import(zipFile, gate, { failpoint?, removeMarker? })`（两个选项均为测试专用回调，默认行为与生产一致）与 `recoverIfNeeded(paths)`。
 - 测试流程：造数据 → 导出包 → 启动导入，在「换库完成、附件应用之前」这一步由 failpoint 回调触发中断 → 断言「标记存在、库已替换、附件未就位」→ 调用恢复函数 → 断言「数据库与附件完全等于导入前备份状态」。
 - 中断点由 failpoint 的步骤名标识（如 `db-swapped`），**不写入标记文件**：标记只承载 `{backupDir, startedAt}`，恢复不读阶段字段。
 - 与 `TEST_v0.2.md` 的 S08（导入过程中断）/ S09（数据库替换失败）对齐。
@@ -324,7 +338,7 @@ export.zip
 
 1. **D3-1**：抽「备份/还原」原语（WAL checkpoint 后用 better-sqlite3 `.backup()` 生成一致快照 → 复制 `database/` + `attachments/`），并落地 `DatabaseProvider` 与 `RequestGate`（导入与恢复共用原语）。
 2. **D3-2**：按 §9.3 顺序实现导入（含标记的写/删时机、上传与解压大小限制、Zip Slip 防护、附件复用/恢复、孤儿清理）。
-3. **D3-3**：实现启动期 `recoverIfNeeded`；加 failpoint 注入点（test-only）；编写中断恢复测试，并与 `TEST_v0.2.md` S08/S09/S15/S16/S17/S18 对齐。
+3. **D3-3**：实现启动期 `recoverIfNeeded`；加 failpoint 注入点（test-only）；编写中断恢复测试，并与 `TEST_v0.2.md` S08/S15/S16/S17 对齐（S09/S18 已在 D3-2 完成）。
 
 ---
 
@@ -448,19 +462,19 @@ export.zip
   - [x] server type-check 通过；server 全量 23 文件 / 241 例基线不破（含 web）。
   - [x] 上传 500MB 上限、Zip Slip 拦截、解压大小超限拒绝均生效（对应 S13/S18；测试以注入上限验证，生产默认值不变）。
   - [x] 失败回滚后原数据与导入前完全一致（S09 迁移失败回滚、F01 备份失败释放门禁且不写标记）。
-  - [ ] 端到端/多轮场景（I04–I06、R01–R05、R09、N11）与中断恢复场景（S15–S17、C01–C10）→ 归 D3-3 完整验收。
+  - [x] 端到端/多轮场景（I04–I06、R01–R05、R09、N11）与中断恢复场景（S15–S17、C01–C10）→ 已在 D3-3 完整验收。
 
 #### D3-3 中断恢复与后端完整验收
 
 - **涉及范围：**
   - `recoverIfNeeded` 接入启动（`createDb` 之前）：标记存在 → 按 `backupDir` 回滚（还原数据库 + 附件）→ 删标记 → 继续启动。
-  - failpoint 注入点（test-only）：导入抽成 `importPackage(pkg, paths, { failpoint })` 可注入纯函数，支持「换库成功、附件未应用」等中断点；标记不含阶段字段。
+  - failpoint 注入点（test-only）：`ImportService.import(zipFile, gate, options?)` 的 `options.failpoint` / `options.removeMarker` 支持「换库成功、附件未应用」等中断点；生产调用不传即默认行为；标记不含阶段字段。
   - marker 删除失败提交点语义（安全条件 2）、回滚失败「保持不可用」（安全条件 1）、请求计数 at-most-once 端到端确认（安全条件 3）。
-  - 导入专项测试补齐剩余部分：D3-2 已覆盖 I01、R06/R08、S02–S06、S09、S12–S14、S18、M01–M06 与路由层 RT1–RT6；本步只补 C01–C10、I04–I06、R01–R05/R09、N11 及中断恢复相关 S08/S15–S17。
+  - 导入专项测试补齐剩余部分：D3-2 已覆盖 I01、R06/R08、S02–S06、S09、S12–S14、S18、M01–M06 与路由层 RT1–RT6；本步补 C01–C10、I04–I06、R01–R05/R09、N11 及中断恢复相关 S07/S08/S10/S15/S16。
 - **验收标准：**
-  - [ ] S01–S18、C01–C10、N11 全部覆盖（其中 S02–S06、S09、S12–S14、S18、I01、R06/R08 已在 D3-2 完成）。
-  - [ ] S08/S09/S15/S16/S17/S18 及 §9.6「换库成功、附件未应用」中断场景可恢复。
-  - [ ] 导入成功、失败回滚、重启恢复三条路径均有自动化测试覆盖。
+  - [x] S01–S18、C01–C10、N11 全部覆盖（其中 S02–S06、S09、S12–S14、S18、I01、R06/R08 已在 D3-2 完成；S07/S08/S10/S15/S16 与 C01–C10、I04–I06、R01–R05/R09、N11 在 D3-3 完成）。S11 为人工验证项（依赖真实磁盘写满条件，同一失败路径语义由 S10 自动化覆盖）。
+  - [x] S08/S15/S16 及 §9.6「换库成功、附件未应用」中断场景可恢复（S09/S18 已在 D3-2 完成）。S17（请求计数 at-most-once）由 `request-gate.test.ts`（中间件层）与 `import.routes.test.ts` RT7（真实 HTTP 事件序）双重覆盖。
+  - [x] 导入成功、失败回滚、重启恢复三条路径均有自动化测试覆盖（`import.service.test.ts` + `recover.test.ts` + `roundtrip.test.ts`）。
 
 #### ~~D4 中断恢复~~ → 已并入 D3-3
 

@@ -29,9 +29,10 @@ import { createDb, type DbHandle } from '../../infrastructure/database/client.js
 import { DatabaseProvider } from '../../infrastructure/database/provider.js';
 import { runMigrations } from '../../infrastructure/database/migrate.js';
 import { readImportMarker } from '../../infrastructure/backup/import-marker.js';
+import { recoverIfNeeded } from '../../infrastructure/backup/recover.js';
 import { ATTACHMENTS_ENTRY, DATABASE_ENTRY, MANIFEST_ENTRY } from '../../infrastructure/backup/export.js';
 import { ValidationError } from '../../shared/errors.js';
-import { ImportService } from './import.service.js';
+import { ImportService, SimulatedCrash } from './import.service.js';
 
 const TIMESTAMP = '2026-01-01T00:00:00.000Z';
 
@@ -474,6 +475,34 @@ describe('import data package', () => {
     expectUntouched();
   });
 
+  it('S07 rejects attachments whose package content size does not match the database record', async () => {
+    // 数据包格式不含内容 hash，fileSize 是唯一可用的完整性信号：
+    // 截断（包内更小）与膨胀（包内更大）都必须拒绝，且绝不能覆盖本地有效文件。
+    const cases = [
+      { recordBytes: 'old-bytes', packageBytes: 'old-byte' },
+      { recordBytes: 'old-bytes', packageBytes: 'old-bytes-plus' },
+    ];
+
+    for (const item of cases) {
+      const source = createPackageDatabase(join(rootDir, `package-corrupt-${randomUUID()}`), {
+        journals: [{ date: '2026-01-01', content: '导入前的日记' }],
+        attachments: [{ journalIndex: 0, filePath: '2026/01/old.png', bytes: item.recordBytes }],
+      });
+      const zipFile = await buildPackage(join(rootDir, `package-corrupt-${randomUUID()}.zip`), {
+        databaseFile: source.databaseFile,
+        attachments: [{ filePath: '2026/01/old.png', bytes: item.packageBytes }],
+      });
+
+      const error = await captureImportError(service.import(zipFile, gate));
+
+      expect(error).toBeInstanceOf(ValidationError);
+      expect(error.message).toMatch(/attachment size mismatch: 2026\/01\/old\.png/);
+      expectUntouched();
+      // 本地有效附件必须保持原样：校验发生在互斥窗之前，不触碰正式数据
+      expect(readFileSync(join(paths.attachmentsDir, '2026/01/old.png'), 'utf8')).toBe('old-bytes');
+    }
+  });
+
   it('S14a rejects a package with duplicate attachment filePath', async () => {
     // file_path 在数据库层没有唯一约束，两条记录可以合法地指向同一文件；
     // 但这种包会让「一条记录对应一个物理文件」的假设失效，必须在换库前拒绝
@@ -757,5 +786,154 @@ describe('import data package', () => {
     expect(gate.current).toBe('idle');
     expect(readdirSync(paths.importTmpDir)).toEqual([]);
     expect(readdirSync(paths.backupsDir)).toHaveLength(2);
+  });
+
+  it('S08 leaves a recoverable marker at every interruption point and startup recovery restores the pre-import state', async () => {
+    const source = createPackageDatabase(join(rootDir, 'package-crash'), {
+      journals: [{ date: '2026-02-02', content: '中断后的日记' }],
+      attachments: [{ journalIndex: 0, filePath: '2026/02/new.png', bytes: 'new-bytes' }],
+    });
+    const zipFile = await buildPackage(join(rootDir, 'package-crash.zip'), {
+      databaseFile: source.databaseFile,
+      attachments: source.attachments,
+    });
+    const steps = ['marker-written', 'db-swapped', 'attachments-applied'] as const;
+
+    for (const step of steps) {
+      // 每个中断点单独一次导入：用 SimulatedCrash 模拟进程被杀，标记必须保留
+      const crashService = new ImportService(provider, paths);
+      const error = await captureImportError(
+        crashService.import(zipFile, gate, {
+          failpoint: (current) => {
+            if (current === step) throw new SimulatedCrash(current);
+          },
+        }),
+      );
+      expect(error).toBeInstanceOf(SimulatedCrash);
+      expect(existsSync(paths.importMarkerFile)).toBe(true);
+      // 进程被杀时门禁来不及释放，全部业务请求继续被阻断（安全条件 1）
+      expect(gate.current).toBe('importing');
+      expect(gate.isBlocked('GET')).toBe(true);
+
+      // 中断现场的中间状态：换库后、附件未应用时数据库已是包内数据
+      if (step === 'marker-written') {
+        expect(readState(paths.databaseFile)).toEqual(preState);
+        expect(listFiles(paths.attachmentsDir)).toEqual(preFiles);
+      } else if (step === 'db-swapped') {
+        expect(readState(paths.databaseFile)).toEqual(readState(source.databaseFile));
+        expect(listFiles(paths.attachmentsDir)).toEqual(preFiles);
+      }
+
+      // 模拟重启：先关闭残留连接（Windows 上打开中的库文件无法被覆盖），再执行启动期恢复
+      provider.close();
+      // 上次崩溃遗留的导入临时产物：启动恢复必须清理
+      mkdirSync(join(paths.importTmpDir, 'unzip-leftover'), { recursive: true });
+      writeFileSync(join(paths.importTmpDir, 'upload-leftover.zip'), 'leftover', 'utf8');
+
+      const recovery = recoverIfNeeded(paths);
+
+      expect(recovery.recovered).toBe(true);
+      // 无论中断在哪一步，最终状态都严格等于导入前（永远回滚，绝不续跑）
+      expect(readState(paths.databaseFile)).toEqual(preState);
+      expect(listFiles(paths.attachmentsDir)).toEqual(preFiles);
+      expect(existsSync(paths.importMarkerFile)).toBe(false);
+      expect(readdirSync(paths.importTmpDir)).toEqual([]);
+
+      // 为下一个中断点准备可用的连接与门禁（等价于重启后的新进程）
+      handle = createDb(paths.databaseFile);
+      provider.swap(handle);
+      gate = new RequestGate();
+      service = new ImportService(provider, paths);
+    }
+  });
+
+  it('S10 rolls back when the attachments directory rejects the write', async () => {
+    // 在目标附件位置预先放一个同名目录：复制文件到该路径必然失败（真实文件系统写入失败）
+    mkdirSync(join(paths.attachmentsDir, '2026/02/new.png'), { recursive: true });
+    const source = createPackageDatabase(join(rootDir, 'package-write-fail'), {
+      journals: [{ date: '2026-02-02', content: '附件写入失败的日记' }],
+      attachments: [{ journalIndex: 0, filePath: '2026/02/new.png', bytes: 'new-bytes' }],
+    });
+    const zipFile = await buildPackage(join(rootDir, 'package-write-fail.zip'), {
+      databaseFile: source.databaseFile,
+      attachments: source.attachments,
+    });
+
+    const error = await captureImportError(service.import(zipFile, gate));
+
+    expect(error).toBeInstanceOf(Error);
+    // 失败发生在换库之后：必须回滚，绝不留下「库已替换、附件未应用」的不一致状态
+    expectRestored();
+    expect(readdirSync(paths.backupsDir)).toHaveLength(1);
+  });
+
+  it('S15 keeps the gate blocked and the marker when the in-process rollback also fails', async () => {
+    const source = createPackageDatabase(join(rootDir, 'package-rollback-fail'), {
+      journals: [{ date: '2026-02-02', content: '回滚失败的日记' }],
+      attachments: [{ journalIndex: 0, filePath: '2026/02/new.png', bytes: 'new-bytes' }],
+    });
+    const zipFile = await buildPackage(join(rootDir, 'package-rollback-fail.zip'), {
+      databaseFile: source.databaseFile,
+      attachments: source.attachments,
+    });
+
+    const error = await captureImportError(
+      service.import(zipFile, gate, {
+        failpoint: (step) => {
+          if (step === 'db-swapped') throw new Error('simulated failure after db swap');
+          if (step === 'before-rollback') throw new Error('simulated rollback failure');
+        },
+      }),
+    );
+
+    expect(error.message).toMatch(/simulated failure after db swap/);
+    // 回滚失败：门禁不释放（安全条件 1），标记与备份都保留供启动期重试
+    expect(gate.current).toBe('importing');
+    expect(gate.isBlocked('POST')).toBe(true);
+    expect(existsSync(paths.importMarkerFile)).toBe(true);
+    expect(readdirSync(paths.backupsDir)).toHaveLength(1);
+    // 中断现场：库已替换、附件尚未应用
+    expect(readState(paths.databaseFile)).toEqual(readState(source.databaseFile));
+    expect(listFiles(paths.attachmentsDir)).toEqual(preFiles);
+
+    // 重启：启动恢复能把这种「进程内回滚失败」的现场拉回导入前状态
+    provider.close();
+    const recovery = recoverIfNeeded(paths);
+
+    expect(recovery.recovered).toBe(true);
+    expect(readState(paths.databaseFile)).toEqual(preState);
+    expect(listFiles(paths.attachmentsDir)).toEqual(preFiles);
+    expect(existsSync(paths.importMarkerFile)).toBe(false);
+  });
+
+  it('S16 reports failure and rolls back when the commit marker cannot be deleted', async () => {
+    const source = createPackageDatabase(join(rootDir, 'package-marker-fail'), {
+      journals: [{ date: '2026-02-02', content: '提交失败的日记' }],
+      attachments: [{ journalIndex: 0, filePath: '2026/02/new.png', bytes: 'new-bytes' }],
+    });
+    const zipFile = await buildPackage(join(rootDir, 'package-marker-fail.zip'), {
+      databaseFile: source.databaseFile,
+      attachments: source.attachments,
+    });
+
+    const error = await captureImportError(
+      service.import(zipFile, gate, {
+        removeMarker: () => {
+          throw new Error('simulated marker deletion failure');
+        },
+      }),
+    );
+
+    // 删标记是唯一提交点：删除失败绝不能向调用方报告成功
+    expect(error.message).toMatch(/simulated marker deletion failure/);
+    // 当前进程立即回滚，门禁释放，标记由回滚删除
+    expectRestored();
+    // 与下次启动一致：没有标记可恢复，数据保持导入前状态
+    provider.close();
+    const recovery = recoverIfNeeded(paths);
+
+    expect(recovery.recovered).toBe(false);
+    expect(readState(paths.databaseFile)).toEqual(preState);
+    expect(listFiles(paths.attachmentsDir)).toEqual(preFiles);
   });
 });

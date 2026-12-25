@@ -6,6 +6,9 @@
 // 4. 回滚失败不释放门禁，交由启动期中断恢复按标记处理（永远回滚，绝不续跑）；
 // 5. 附件复用：目标已存在且 fileSize 与数据库记录一致则跳过物理复制，否则从包内复制；
 // 6. 孤儿清理只在提交点之前紧邻执行，且只删除新库不再引用的附件。
+// 测试专用失败注入（ImportOptions.failpoint）：仅在测试中传入，生产调用不传。
+// 抛 SimulatedCrash 表示模拟「进程被杀」——跳过进程内回滚、保留标记、不释放门禁，
+// 交由启动期 recoverIfNeeded 处理；抛其他错误走普通失败路径（进程内回滚）。
 import {
   copyFileSync,
   createWriteStream,
@@ -64,6 +67,29 @@ export const DEFAULT_IMPORT_LIMITS: ImportLimits = {
 export interface ImportResult {
   attachmentCount: number;
   backupDir: string;
+}
+
+// 导入中断点：仅用于测试注入，生产流程不会触发
+export type ImportStep =
+  | 'marker-written'
+  | 'db-swapped'
+  | 'attachments-applied'
+  | 'before-rollback';
+
+export interface ImportOptions {
+  // 测试专用：在指定中断点抛出错误，覆盖「进程内回滚」与「启动期恢复」两条路径
+  failpoint?: (step: ImportStep, context: { backupDir: string; markerFile: string }) => void;
+  // 测试专用：替换提交点的删标记动作，用于模拟提交失败
+  removeMarker?: (markerFile: string) => void;
+}
+
+// 模拟「进程在导入中途被杀」：跳过进程内回滚、不释放门禁、保留标记，
+// 正式状态交由下次启动的 recoverIfNeeded 回滚
+export class SimulatedCrash extends Error {
+  constructor(readonly step: ImportStep) {
+    super(`simulated crash at import step: ${step}`);
+    this.name = 'SimulatedCrash';
+  }
 }
 
 interface ExtractedPackage {
@@ -218,6 +244,27 @@ function assertUniqueAttachments(records: AttachmentRecord[]): void {
   }
 }
 
+// 附件大小校验（TEST S07）：包内每个附件文件的实际字节数必须等于数据库记录声明的 fileSize。
+// 数据包格式不含内容 hash（PLAN §5 轻量校验取舍），fileSize 是唯一可用的完整性信号：
+// 截断或膨胀的附件若被接受，会静默覆盖本地有效文件，并让后续「filePath + fileSize 复用判定」失真，
+// 因此必须在换库前拒绝（校验在互斥窗外，失败时正式数据零改动）。
+function assertAttachmentSizes(records: AttachmentRecord[], sourceDir: string): void {
+  for (const record of records) {
+    const source = resolveInside(sourceDir, record.filePath);
+    let actual: number;
+    try {
+      actual = statSync(source).size;
+    } catch {
+      throw new ValidationError(`data package attachment is unreadable: ${record.filePath}`);
+    }
+    if (actual !== record.fileSize) {
+      throw new ValidationError(
+        `data package attachment size mismatch: ${record.filePath} (expected ${record.fileSize}, actual ${actual})`,
+      );
+    }
+  }
+}
+
 export class ImportService {
   constructor(
     private readonly provider: DatabaseProvider,
@@ -231,7 +278,8 @@ export class ImportService {
   }
 
   // 导入主流程；holdGate 为 true 表示回滚失败、门禁保持不释放
-  async import(zipFile: string, gate: RequestGate): Promise<ImportResult> {
+  // options 仅在测试中传入（failpoint / removeMarker），生产调用不传即默认行为
+  async import(zipFile: string, gate: RequestGate, options: ImportOptions = {}): Promise<ImportResult> {
     const workDir = join(this.paths.importTmpDir, `unzip-${randomUUID()}`);
     let holdGate = false;
     try {
@@ -251,16 +299,24 @@ export class ImportService {
           startedAt: new Date().toISOString(),
         });
         try {
+          this.triggerFailpoint(options, 'marker-written', backup);
           this.provider.close();
           replaceDatabaseFile(extracted.databaseFile, this.paths);
           this.reconnect();
+          this.triggerFailpoint(options, 'db-swapped', backup);
           this.applyAttachments(records, extracted.attachmentsDir);
           this.cleanOrphanAttachments(records);
+          this.triggerFailpoint(options, 'attachments-applied', backup);
           // 唯一提交点
-          deleteImportMarker(this.paths.importMarkerFile);
+          (options.removeMarker ?? deleteImportMarker)(this.paths.importMarkerFile);
         } catch (err) {
+          if (err instanceof SimulatedCrash) {
+            // 模拟进程被杀：不释放门禁、不做进程内回滚，标记留给启动期恢复
+            holdGate = true;
+            throw err;
+          }
           // 回滚失败时保留标记且不释放门禁，交由启动期中断恢复处理
-          if (!this.rollback(backup)) holdGate = true;
+          if (!this.rollback(backup, options)) holdGate = true;
           throw err;
         }
         return { attachmentCount: records.length, backupDir: backup.backupDir };
@@ -270,6 +326,13 @@ export class ImportService {
     } finally {
       this.cleanupWorkDir(workDir);
     }
+  }
+
+  private triggerFailpoint(options: ImportOptions, step: ImportStep, backup: BackupInfo): void {
+    options.failpoint?.(step, {
+      backupDir: backup.backupDir,
+      markerFile: this.paths.importMarkerFile,
+    });
   }
 
   // 数据包内容校验（全部在互斥窗外，可长时间占用而不阻塞业务请求）
@@ -286,6 +349,7 @@ export class ImportService {
       }
       const records = readAttachments(extracted.databaseFile);
       assertUniqueAttachments(records);
+      assertAttachmentSizes(records, extracted.attachmentsDir);
       return records;
     } catch (err) {
       if (err instanceof ValidationError) throw err;
@@ -360,8 +424,10 @@ export class ImportService {
 
   // 失败回滚：从只读备份还原数据库与附件并重建连接，成功后删除标记
   // 返回 false 表示回滚本身失败（标记保留、门禁不释放，由启动恢复兜底）
-  private rollback(backup: BackupInfo): boolean {
+  private rollback(backup: BackupInfo, options: ImportOptions = {}): boolean {
     try {
+      // 测试注入点：模拟回滚本身失败（S15），此时标记保留、门禁不释放
+      this.triggerFailpoint(options, 'before-rollback', backup);
       try {
         this.provider.close();
       } catch {
