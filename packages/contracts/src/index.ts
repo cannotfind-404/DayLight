@@ -58,3 +58,6 @@ export type { Attachment, CreateAttachmentRequest } from './attachment.js';
 
 export { SystemInfoSchema } from './system.js';
 export type { SystemInfo } from './system.js';
+
+export { ImportResultSchema } from './data-transfer.js';
+export type { ImportResult } from './data-transfer.js';

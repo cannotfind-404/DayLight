@@ -24,6 +24,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { openPromise, type Entry, type ZipFile } from 'yauzl';
+import type { ImportResult } from '@daylight/contracts';
 import type { DataPaths } from '../../app/paths.js';
 import type { RequestGate } from '../../app/request-gate.js';
 import { createDb } from '../../infrastructure/database/client.js';
@@ -64,10 +65,7 @@ export const DEFAULT_IMPORT_LIMITS: ImportLimits = {
   totalBytes: 2 * 1024 * 1024 * 1024,
 };
 
-export interface ImportResult {
-  attachmentCount: number;
-  backupDir: string;
-}
+// 导入结果类型由契约包统一定义（前后端共用），此处不再重复声明
 
 // 导入中断点：仅用于测试注入，生产流程不会触发
 export type ImportStep =

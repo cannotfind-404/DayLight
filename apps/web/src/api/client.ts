@@ -14,6 +14,20 @@ function buildInit(init?: RequestInit, body?: unknown): RequestInit {
   return { ...init, headers, body: body === undefined ? init?.body : JSON.stringify(body) };
 }
 
+// 将非 2xx 响应转为 ApiError：优先读取统一错误体，解析失败时回退到 HTTP 状态码。
+async function toApiError(res: Response): Promise<ApiError> {
+  let payload: ApiResponse<unknown> | null = null;
+  try {
+    payload = (await res.json()) as ApiResponse<unknown>;
+  } catch {
+    payload = null;
+  }
+  if (payload && !payload.success) {
+    return new ApiError(payload.error.code, payload.error.message, res.status);
+  }
+  return new ApiError(`HTTP_${res.status}`, `请求失败 (${res.status})`, res.status);
+}
+
 // 核心请求：解包统一响应包装，success 为 false 或 HTTP 非 2xx 均抛 ApiError。
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -27,6 +41,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     );
   }
 
+  if (!res.ok) {
+    throw await toApiError(res);
+  }
+
   let payload: ApiResponse<T>;
   try {
     payload = (await res.json()) as ApiResponse<T>;
@@ -34,13 +52,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError('INVALID_RESPONSE', '响应解析失败', res.status);
   }
 
-  if (!res.ok || !payload.success) {
-    const code = 'error' in payload ? payload.error.code : `HTTP_${res.status}`;
-    const message =
-      'error' in payload ? payload.error.message : `请求失败 (${res.status})`;
-    throw new ApiError(code, message, res.status);
+  if (!payload.success) {
+    throw new ApiError(payload.error.code, payload.error.message, res.status);
   }
   return payload.data;
+}
+
+// 原始请求：返回未解包的 Response，供导出下载、multipart 上传等非 JSON 场景使用；
+// HTTP 非 2xx 时仍按统一错误格式抛出 ApiError，调用方无需自行判断状态码。
+async function requestRaw(path: string, init?: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, init);
+  } catch (e) {
+    throw new ApiError(
+      'NETWORK_ERROR',
+      e instanceof Error ? e.message : '网络请求失败',
+      0,
+    );
+  }
+
+  if (!res.ok) {
+    throw await toApiError(res);
+  }
+  return res;
 }
 
 // 便捷方法集合，业务模块统一通过 http 调用后端。
@@ -55,4 +90,4 @@ export const http = {
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
 };
 
-export { request, ApiError };
+export { request, requestRaw, ApiError };

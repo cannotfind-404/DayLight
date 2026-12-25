@@ -1,7 +1,7 @@
 # Daylight v0.2 开发计划（PLAN.md）
 
 > **版本：** v0.2
-> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1/D2 已验收，D3-1 已完成，D3-2 已验收，D3-3 已验收）
+> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1/D2 已验收，D3-1 已完成，D3-2/D3-3 已验收，E1 已完成，E2/E3 代码完成待人工验收）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.2.md` / `docs/TECH_DESIGN_v0.2.md` / `docs/UI_DESIGN_v0.2.md` / `docs/DATA_MODEL.md`
 > **核心目标：** 在 v0.1 基础上实现 DateNote（日期笔记）与全量数据导入/导出。
 
@@ -10,6 +10,17 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-25 E1–E3 · 代码完成待验收（导入导出前端）
+
+- **内容**：
+  - **E1（api client）**：`packages/contracts` 新增 `data-transfer.ts`（`ImportResultSchema` / `ImportResult`），服务端 `ImportService` 改为复用该类型；`api/client.ts` 抽出 `toApiError` 并新增 `requestRaw`（返回未解包 Response，非 2xx 仍抛 `ApiError`）；`api/system.ts` 新增 `downloadExport()`（返回 blob + 从 `Content-Disposition` 解析的文件名，优先 RFC 5987 `filename*`）与 `uploadImport(file)`（multipart 字段 `file`，解包 `ImportResult`）。
+  - **E2（数据管理卡片）**：`SettingsView.vue` 按 `ui-mockup.html` 重排为居中结构（logo + 名称 + 说明 + 卡片 + 版本/数据目录），卡片含标题、说明与「导出数据包」（主）/「导入数据包」（次）；导出走 fetch → blob → objectURL 触发下载，成功 Toast「已导出数据包」，失败按 `ApiError` 消息提示。
+  - **E3（导入弹窗）**：复用 `BaseDialog`，含覆盖语义提示（加粗「覆盖当前全部数据」）、自动备份说明、虚线文件选择区（选中显示文件名）、取消/开始导入；未选文件提示「请先选择数据包」；导入中按钮禁用且禁止关闭弹窗（Esc/遮罩关闭被拦截）。
+- **关键决策**：导出采用 fetch + blob（方案 b，可捕获服务端失败并给出 Toast）；导入成功后**整页重载**——所有模块内存态结构性失效，新增模块无需各自适配（放弃 dataVersion 订阅方案，因其维护成本随模块数线性增长且漏改即静默脏数据），提示语经 `sessionStorage` 跨重载传递后在设置页弹出。
+- **验证**：`npm run type-check`（contracts + server + web）exit 0；`npm run build` 成功（vite 1915 modules，12.7s）；全量 `npx vitest run` **25 文件 / 273 例通过**，无回归。
+- **遗留问题**：E2/E3 视觉与交互需人工核对（`UI_DESIGN §8.1–§8.4` 对照 mockup）；未做浏览器自动化测试。
+- **下一步**：人工核对设置页与导入弹窗后勾选 E2/E3 验收项，随后进入阶段 F（全量回归与文档收尾）。
 
 ### 2026-12-25 D3-3 · 验收通过（中断恢复与后端完整验收）
 
@@ -488,17 +499,19 @@ export.zip
 
 - **涉及范围：** `system.ts` 扩展导出下载与导入上传调用。
 - **验收标准：**
-  - [ ] 导出触发下载；导入上传 zip 并透传后端结果。
+  - [x] 导出触发下载；导入上传 zip 并透传后端结果。
 
 #### E2 设置页「数据管理」卡片
 
 - **涉及范围：** 设置页新增「数据管理」卡片：说明文字 + 「导出数据包」「导入数据包」按钮。
+- **状态：** 代码完成，待人工视觉核对。
 - **验收标准：**
   - [ ] 符合 `UI_DESIGN §8.1/§8.2`。
 
 #### E3 导入弹窗
 
 - **涉及范围：** 文件选择 + 覆盖语义提示 + 自动备份说明 + 二次确认 + 成功/失败反馈。
+- **状态：** 代码完成，待人工视觉核对与交互验证。
 - **验收标准：**
   - [ ] 符合 `UI_DESIGN §8.3/§8.4`；未选文件时提示「请先选择数据包」。
 
