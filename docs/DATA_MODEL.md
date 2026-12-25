@@ -21,7 +21,7 @@
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│  apps/web（前端，React）                                    │
+│  apps/web（前端，Vue 3 + TypeScript）                       │
 │    日记 / 日历 / 日期笔记 / 附件上传 / 回收站 / 导入导出      │
 └───────────────────────────┬────────────────────────────────┘
                             │ HTTP  localhost /api/v1/*
@@ -44,7 +44,7 @@
 
 ```mermaid
 flowchart LR
-    subgraph web["apps/web（前端 React）"]
+    subgraph web["apps/web（前端 Vue 3）"]
         UI["日记 / 日历 / 笔记 / 附件 / 回收站"]
     end
     subgraph server["apps/server（后端 Express）"]
@@ -362,13 +362,15 @@ flowchart TD
 
 ## 7. 导入导出设计涉及的数据结构与迁移规则
 
-> 📋 **当前状态：未实现。** 代码中不存在 import/export 模块。以下规则来自 PRD §3.4（已确定方案），供实现时参考。
+> ✅ **当前状态：已实现（v0.2 阶段 D2/D3）。** 后端模块：`apps/server/src/modules/data-transfer/`（`export.routes.ts` / `export.service.ts` / `import.routes.ts` / `import.service.ts`）；底层原语：`apps/server/src/infrastructure/backup/`（`export.ts` / `snapshot.ts` / `manifest.ts` / `import-marker.ts` / `recover.ts`）。前端入口：设置页「数据管理」卡片。以下规则为**实现所依据的设计**，与代码一致。
 
-### 7.1 数据包格式（计划）
+### 7.1 数据包格式（已实现）
+
+> 条目名常量为 `MANIFEST_ENTRY` / `DATABASE_ENTRY` / `ATTACHMENTS_ENTRY`（`infrastructure/backup/export.ts`）；`manifest` 由 `ExportManifestSchema` 校验，字段为 `formatVersion` / `appVersion` / `exportedAt`，当前 `EXPORT_FORMAT_VERSION = 1`，导入只接受等于该值的包（与数据库 migration 版本相互独立）。
 
 ```
 导出包（zip）
-├── manifest                       ← 元数据：schema 版本、导出时间、应用版本
+├── manifest                       ← 元数据：formatVersion、appVersion、exportedAt
 ├── database.sqlite                ← SQLite 数据库文件（含全部 4 张表）
 └── attachments/                   ← 全部附件物理文件（按原 filePath 相对路径存放）
 ```
@@ -378,7 +380,7 @@ flowchart TD
 - **数据库**：`journal`、`journal_attachment`、`date_marker`、`date_note` 全部 4 张表（以 `database.sqlite` 文件整体打包）。
 - **文件**：`{dataDir}/attachments/` 下的全部附件文件。
 
-### 7.3 迁移规则（计划，与现有 schema 的关联）
+### 7.3 迁移规则（已实现，与现有 schema 的关联）
 
 1. **数据库整体替换**：用包内 `database.sqlite` 替换本地 `daylight.db`，**不做逐条合并、不按 date/id 对齐 diff**。因是整文件替换，每张表的 `id` 与 `file_path` 天然原样保留。
 2. **附件复用**：对包内每个附件按 `filePath` 与本地现状比对：
@@ -398,8 +400,8 @@ flowchart TD
 
 | # | 差异点 | 代码事实 | PRD 描述 |
 |---|---|---|---|
-| 1 | **DateNote（日期笔记）** | 数据层 + 后端 API 已实现：`date_note` 表、repository、service、routes（`/api/v1/date-notes/:date`）；前端未实现 | PRD §3.3 / §5.2 已定义（进行中） |
-| 2 | **导入导出** | 无 import/export 模块 | PRD §3.4 已定义（📋 计划中，未实现） |
+| 1 | **DateNote（日期笔记）** | 已完整实现：`date_note` 表、repository、service、routes（`/api/v1/date-notes/:date`）+ 前端编辑区与日历格展示 | PRD §3.3 / §5.2 已定义（v0.2 已实现） |
+| 2 | **导入导出** | 已实现：`modules/data-transfer` + `infrastructure/backup`，端点 `GET /api/v1/export`、`POST /api/v1/import` | PRD §3.4 已定义（v0.2 已实现） |
 | 3 | **外键约束** | `journal_attachment.journal_id` **无 DB 级外键**（schema 无 `.references()`，迁移 SQL 无 `FOREIGN KEY`） | PRD §5.3「日记与图片附件通过 ID 关联」，易被理解为有外键 |
 | 4 | **DateMarker 时间戳** | 实际含 `created_at`、`updated_at` | PRD §5.2 未列这两个字段 |
 | 5 | **DateMarker 颜色枚举** | 契约限定 5 色：`terracotta/sage/blue/rose/lavender` | PRD 未列出具体枚举 |
@@ -429,6 +431,8 @@ flowchart TD
 | POST | `/api/v1/attachments` | 上传附件（multipart） | `upload` |
 | GET | `/api/v1/attachments/:id` | 读取附件内容 | `read` |
 | DELETE | `/api/v1/attachments/:id` | 删除附件 | `delete` |
+| GET | `/api/v1/export` | 导出全量数据包（zip 下载，下载结束即删临时文件） | `ExportService.export` |
+| POST | `/api/v1/import` | 导入数据包（multipart zip，整体替换） | `ImportService.import` |
 
 ## 附录 B：关键约束与限制（代码事实）
 

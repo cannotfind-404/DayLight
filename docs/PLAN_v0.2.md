@@ -1,7 +1,7 @@
 # Daylight v0.2 开发计划（PLAN.md）
 
 > **版本：** v0.2
-> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1/D2 已验收，D3-1 已完成，D3-2/D3-3 已验收，E1–E4 已验收；阶段 G 已关闭（定案「系统 / 驱动层偶发故障，重启后恢复」，非产品缺陷，未改代码），临时探针与对照页已清理）
+> **状态：** 制定中（当前进度：A/B/C 阶段已完成，D1/D2 已验收，D3-1 已完成，D3-2/D3-3 已验收，E1–E4 已验收；阶段 G 已关闭（定案「系统 / 驱动层偶发故障，重启后恢复」，非产品缺陷，未改代码），临时探针与对照页已清理；阶段 F1 自动化回归全绿，人工 UI 验收进行中）
 > **依据文档：** `AGENTS.md` / `docs/LIFE.md` / `docs/PRD_v0.2.md` / `docs/TECH_DESIGN_v0.2.md` / `docs/UI_DESIGN_v0.2.md` / `docs/DATA_MODEL.md`
 > **核心目标：** 在 v0.1 基础上实现 DateNote（日期笔记）与全量数据导入/导出。
 
@@ -10,6 +10,28 @@
 ## 进度日志
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
+
+### 2026-12-25 阶段 F1 · 自动化回归全绿（人工 UI 验收进行中）
+
+- **执行内容（自动化侧）**：
+  - `npm run type-check`（contracts → server → web 全链路）→ **exit 0**。
+  - `npm test`（vitest 全仓）→ **25 个测试文件 / 273 个用例全部通过**，耗时 39.19s。
+    - 覆盖 R01–R05 双设备交替交接、I04 回收站随附件导入、C07 大数据量（1000 篇日记 / 1000 张图片，导入 21227ms）、C08 近上限单图不截断、C09 重启后数据/图片/回收站/标记完整、C10 导入失败后旧数据仍可用、N11 日期笔记导出导入。
+    - 另有 `import.service` / `export.routes` / `recover` / `import-marker` / `snapshot` / `local-file-storage` / `date-note` / `date-marker` / `journal` / `request-gate` / web 侧 `calendar` / `geometry` / `dates` / `markers` 等单测全绿。
+  - `npm run build`（contracts → server → web 生产构建）→ **exit 0**，web 产物 `index.js 247.87 kB / gzip 85.75 kB`，`index.css 22.93 kB / gzip 4.66 kB`。
+  - 运行时冒烟（复用用户已启动的 dev server，未另起进程）：
+    - `GET /api/v1/health` → `200 {"status":"ok"}`
+    - `GET /api/v1/journals/dates` → `200`（返回日期列表）
+    - `GET /api/v1/date-notes` → `200`（返回笔记记录）
+    - `GET /api/v1/export`（HEAD）→ `200`、`content-type: application/zip`、`content-disposition: attachment; filename="daylight-export-20261225-161225.zip"`、`content-length: 63872296`（约 60.91 MB），**导出链路端到端可用**。
+- **F2 文档同步（已完成的客观项）**：`DATA_MODEL.md`
+  - §7 状态由「📋 未实现」改为「✅ 已实现（v0.2 D2/D3）」，补齐后端模块与底层原语路径、`manifest` 字段与 `EXPORT_FORMAT_VERSION = 1` 约定。
+  - §7.1 / §7.3 标题由「计划」改为「已实现」。
+  - §8 差异清单第 1、2 行更新：DateNote 与导入导出均标为 v0.2 已实现。
+  - 附录 A 补 `GET /api/v1/export`、`POST /api/v1/import` 两个端点。
+  - 顺带修正 §1 架构图中「前端 React」→「Vue 3 + TypeScript」（与代码事实不符的旧表述）。
+- **遗留（待人工验收）**：`TEST_v0.2.md` 第 12 章「必须通过」中的 **UI 行为项**仍需真机人工验证：DateNote 六项（输入 / 日历格展示 / 同 tab 同保存按钮 / maxlength=30 / 与日记独立 / 重启保留）、导入导出前端项（覆盖语义、二次确认、进度遮罩互斥、导入中弹窗不可关闭）、T01 双设备交替端到端。自动化测试覆盖的是服务端语义，不能替代前端 UI 验收。
+- **状态**：F1 自动化部分完成；F1 的人工部分与 `PRD §7` 勾选待用户验证结果回填。
 
 ### 2026-12-25 第三轮 · 重启后恢复，定案「系统 / 驱动层偶发故障」（阶段 G 关闭，零代码改动）
 
@@ -658,12 +680,16 @@ export.zip
 #### F1 全量回归
 
 - **涉及范围：** 双设备交替 T01 + DateNote N01–N11 + 导入导出 E/I/R/S/C 全用例。
+- **自动化部分（✅ 已完成，2026-12-25）：** `type-check` / `npm test`（273 用例）/ `npm run build` 全绿；`health` / `journals/dates` / `date-notes` / `export`（60.91 MB zip）运行时冒烟通过。详见进度日志。
+- **人工部分（进行中）：** 以下 UI 行为项需真机验收。
 - **验收标准：**
-  - [ ] `TEST_v0.2.md` 全部必须通过项 PASS。
+  - [ ] `TEST_v0.2.md` 全部必须通过项 PASS（UI 行为项待人工验收回填）。
 
 #### F2 文档与进度收尾
 
 - **涉及范围：** `DATA_MODEL.md` 将 `date_note` 与导入导出标为 ✅ 已实现；核对 PRD §7 验收清单；更新 README/AGENTS 版本状态。
+- **已完成：** `DATA_MODEL.md` §7 / §7.1 / §7.3 / §8 / 附录 A 已按代码事实更新，并修正架构图中「React」→「Vue 3」。
+- **待完成：** `PRD §7` 勾选（依赖 F1 人工验收结果）、`README` 版本状态（依赖 v0.2 交付完成）。
 - **验收标准：**
   - [ ] 文档与实际代码一致，无断链。
 
