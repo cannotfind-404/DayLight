@@ -98,8 +98,10 @@ function onPickFile(e: Event): void {
   pickedFile.value = input.files?.[0] ?? null;
 }
 
-// 点击虚线区域转发到隐藏的文件输入
+// 点击虚线区域转发到隐藏的文件输入；导入进行中禁止改选文件，
+// 否则失败重试时会静默换成另一个包（用户看不到这次切换）
 function pickFile(): void {
+  if (importing.value) return;
   fileInput.value?.click();
 }
 
@@ -177,7 +179,11 @@ onMounted(() => {
       <p class="import-desc">
         导入前会自动备份当前数据；若校验失败将整体回滚，不影响现有数据。
       </p>
-      <div class="file-pick" :class="{ 'has-file': pickedFile }" @click="pickFile">
+      <div
+        class="file-pick"
+        :class="{ 'has-file': pickedFile, disabled: importing }"
+        @click="pickFile"
+      >
         {{ pickedFile ? pickedFile.name : '选择 .zip 数据包' }}
       </div>
       <input
@@ -289,6 +295,13 @@ onMounted(() => {
 }
 .file-pick:hover {
   background: var(--color-surface-secondary);
+}
+.file-pick.disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.file-pick.disabled:hover {
+  background: transparent;
 }
 .file-pick.has-file {
   border-style: solid;
