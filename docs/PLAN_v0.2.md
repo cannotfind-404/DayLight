@@ -19,7 +19,7 @@
 - **修复方案**：`.edit` / `.view` 由 `min-height: 100%` 改为 `flex: 1`（使 `.editor` 的 `min-height: 100%` 成为确定高度，剩余空间由 flex 分配给输入框）；`.textarea` 补 `min-height` 兜底，保证窗口较矮或附件较多时仍有可编辑高度。仅改样式，不动交互、保存逻辑与组件结构。
 - **改动文件**：`apps/web/src/components/journal/JournalEditor.vue`（仅 `<style scoped>` 内 3 处：`.view`、`.edit`、`.textarea`）。
 - **验证**：`npm run type-check` → exit 0；`npm test` → 25 文件 / 273 用例全部通过；`npm run build` → exit 0（web 生产构建成功）。**人工目视待确认**：编辑态输入框应随面板高度撑满，且窗口较矮或附件较多时不低于 240px。
-- **备注**：本次修复发生在 v0.2 归档之后，按用户明确要求，本记录直接写入归档副本 `docs/history/v0.2/PLAN_v0.2.md`；因此该归档文件不再与 `docs/PLAN_v0.2.md` 逐字节一致。
+- **备注**：本记录同时写入当前版 `docs/PLAN_v0.2.md` 与归档副本 `docs/history/v0.2/PLAN_v0.2.md`，两者内容保持一致；归档副本因此含有一条 v0.2 发布后修复记录（按用户明确要求追加，属「归档不删不改」原则的例外）。
 
 ### 2026-12-25 阶段 F 完成 · v0.2 全量回归通过，文档收尾完成
 
