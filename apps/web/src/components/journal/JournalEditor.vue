@@ -377,7 +377,7 @@ onUnmounted(() => {
 .view {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  flex: 1;
 }
 .view-toolbar {
   display: flex;
@@ -403,11 +403,12 @@ onUnmounted(() => {
 .edit {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  flex: 1;
   gap: var(--sp-sm);
 }
 .textarea {
   flex: 1;
+  min-height: 240px;
   width: 100%;
   border: none;
   outline: none;
