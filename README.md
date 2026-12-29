@@ -2,7 +2,7 @@
 
 Local-first 的个人生活管理系统。以年度日历为载体，记录每一天的文字与图片，数据完全保存在本地。
 
-当前版本：**v0.2（已交付）**——v0.1（阶段 A–J：工程初始化、后端基础设施、数据层、后端 API、前端基础设施、年度日历、日记面板、Settings 与三栏宽度、集成联调与测试、验收）已归档至 [history/v0.1](./docs/history/v0.1/)；v0.2 已交付（DateNote 日期笔记 + 全量数据导入导出），全部验收项通过。详见 [PLAN_v0.2.md](./docs/PLAN_v0.2.md)。
+当前版本：**v0.3（需求已确认，待开发）**——新增独立的日期横线标记，以及“Excel 按日期导入 + 二级分类配色 + 选中日期 U 型展示”的只读时间线。本版不提供任何时间记录编辑操作，实施顺序为先横线、后时间线。v0.1 已归档至 [history/v0.1](./docs/history/v0.1/)；v0.2（DateNote 日期笔记 + 全量数据导入导出）已交付并归档至 [history/v0.2](./docs/history/v0.2/)。v0.3 的开发计划及技术/UI 设计复制稿尚待更新，当前需求基线见 [PRD_v0.3.md](./docs/PRD_v0.3.md)。
 
 ## 技术栈
 
@@ -78,13 +78,14 @@ npm run dev:web      # 仅前端（vite）
 开始任何开发前，先阅读相关文档：
 
 - 产品理念：[docs/LIFE.md](./docs/LIFE.md)
-- 产品需求：[docs/PRD_v0.2.md](./docs/PRD_v0.2.md)
-- 技术架构：[docs/TECH_DESIGN_v0.2.md](./docs/TECH_DESIGN_v0.2.md)
-- UI 设计：[docs/UI_DESIGN_v0.2.md](./docs/UI_DESIGN_v0.2.md)
+- 产品需求：[docs/PRD_v0.3.md](./docs/PRD_v0.3.md)
+- 技术架构：[docs/TECH_DESIGN_v0.3.md](./docs/TECH_DESIGN_v0.3.md)（当前为 v0.2 复制稿，新增设计待补充）
+- UI 设计：[docs/UI_DESIGN_v0.3.md](./docs/UI_DESIGN_v0.3.md)（当前为 v0.2 复制稿，新增设计待补充）
 - 数据模型：[docs/DATA_MODEL.md](./docs/DATA_MODEL.md)（稳定单份，以当前代码为唯一事实依据）
 - 测试规范：[docs/TEST.md](./docs/TEST.md)（稳定单份）
-- 本版测试用例：[docs/TEST_v0.2.md](./docs/TEST_v0.2.md)（v0.2 特有：数据导入/导出与 DateNote 的详细测试用例）
-- 开发计划与进度：[docs/PLAN_v0.2.md](./docs/PLAN_v0.2.md)
+- 上版测试用例：[docs/TEST_v0.2.md](./docs/TEST_v0.2.md)（v0.2 特有：数据导入/导出与 DateNote 的详细测试用例）
+- 时间线 Excel 格式：[docs/TIMELINE_EXCEL_FORMAT.md](./docs/TIMELINE_EXCEL_FORMAT.md)
+- 开发计划与进度：[docs/PLAN_v0.3.md](./docs/PLAN_v0.3.md)（当前为 v0.2 复制稿，待重新制定）
 - 视觉参考：[docs/ui-mockup.html](./docs/ui-mockup.html)
 - 协作规范：[AGENTS.md](./AGENTS.md)
 
@@ -93,7 +94,7 @@ npm run dev:web      # 仅前端（vite）
 - 数据库结构变更必须通过 **Migration**（`drizzle-kit`）管理，禁止直接改表。
 - UI 不直接访问数据库，业务逻辑与 UI 分离。
 - 遵循 TypeScript Strict Mode，避免 `any`。
-- 每完成一个任务或阶段，同步更新 `docs/PLAN_v0.2.md` 的验收 checklist 与进度日志。
+- 每完成一个任务或阶段，同步更新 `docs/PLAN_v0.3.md` 的验收 checklist 与进度日志。
 - 不提前实现未来功能，不进行没有实际必要的抽象。
 
 ## 提交规范
