@@ -2,7 +2,7 @@
 
 Local-first 的个人生活管理系统。以年度日历为载体，记录每一天的文字与图片，数据完全保存在本地。
 
-当前版本：**v0.3（需求已确认，待开发）**——新增独立的日期横线标记，以及“Excel 按日期导入 + 二级分类配色 + 选中日期 U 型展示”的只读时间线。本版不提供任何时间记录编辑操作，实施顺序为先横线、后时间线。v0.1 已归档至 [history/v0.1](./docs/history/v0.1/)；v0.2（DateNote 日期笔记 + 全量数据导入导出）已交付并归档至 [history/v0.2](./docs/history/v0.2/)。v0.3 的开发计划及技术/UI 设计复制稿尚待更新，当前需求基线见 [PRD_v0.3.md](./docs/PRD_v0.3.md)。
+当前版本：**v0.3（需求与技术设计已确认，待开发）**——新增独立的日期横线标记，以及“Excel 按日期导入 + 二级分类配色 + 选中日期 U 型展示”的只读时间线。本版不提供任何时间记录编辑操作，实施顺序为先横线、后时间线。v0.1 已归档至 [history/v0.1](./docs/history/v0.1/)；v0.2（DateNote 日期笔记 + 全量数据导入导出）已交付并归档至 [history/v0.2](./docs/history/v0.2/)。v0.3 技术设计已更新，开发计划及 UI 设计复制稿尚待更新；需求与技术基线分别见 [PRD_v0.3.md](./docs/PRD_v0.3.md) 和 [TECH_DESIGN_v0.3.md](./docs/TECH_DESIGN_v0.3.md)。
 
 ## 技术栈
 
@@ -79,7 +79,7 @@ npm run dev:web      # 仅前端（vite）
 
 - 产品理念：[docs/LIFE.md](./docs/LIFE.md)
 - 产品需求：[docs/PRD_v0.3.md](./docs/PRD_v0.3.md)
-- 技术架构：[docs/TECH_DESIGN_v0.3.md](./docs/TECH_DESIGN_v0.3.md)（当前为 v0.2 复制稿，新增设计待补充）
+- 技术架构：[docs/TECH_DESIGN_v0.3.md](./docs/TECH_DESIGN_v0.3.md)（已包含 v0.3 新增技术设计，功能待实现）
 - UI 设计：[docs/UI_DESIGN_v0.3.md](./docs/UI_DESIGN_v0.3.md)（当前为 v0.2 复制稿，新增设计待补充）
 - 数据模型：[docs/DATA_MODEL.md](./docs/DATA_MODEL.md)（稳定单份，以当前代码为唯一事实依据）
 - 测试规范：[docs/TEST.md](./docs/TEST.md)（稳定单份）
