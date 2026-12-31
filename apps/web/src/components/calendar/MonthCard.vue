@@ -24,6 +24,7 @@ const MONTH_NAMES = [
   '七月', '八月', '九月', '十月', '十一月', '十二月',
 ];
 
+const SHOW_JOURNAL_DOT = false;
 function hasJournal(date: string): boolean {
   return props.journalDates.has(date);
 }
@@ -181,7 +182,9 @@ onBeforeUnmount(hideTooltip);
         <span v-if="noteOf(cell.date, cell.inMonth)" class="day-note">{{
           noteOf(cell.date, cell.inMonth)
         }}</span>
-        <span v-if="cell.inMonth && hasJournal(cell.date)" class="journal-dot" />
+        <!-- v0.3 停用日记存在圆点：几乎每天都有日记，圆点铺满整月造成视觉噪声；
+             实现与样式均保留，将 SHOW_JOURNAL_DOT 改回 true 即可完整恢复 -->
+        <span v-if="SHOW_JOURNAL_DOT && cell.inMonth && hasJournal(cell.date)" class="journal-dot" />
       </div>
     </div>
   </div>

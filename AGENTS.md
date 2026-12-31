@@ -23,19 +23,22 @@ Daylight 是一个 Local-first 的个人生活管理系统。
 - 产品理念：`docs/LIFE.md`
 - 产品需求：`docs/PRD_v0.3.md`
 - 技术架构：`docs/TECH_DESIGN_v0.3.md`（已包含 v0.3 新增技术设计，功能待实现）
-- UI 设计：`docs/UI_DESIGN_v0.3.md`（当前为 v0.2 复制稿，v0.3 新增设计待补充）
+- UI 设计：`docs/UI_DESIGN_v0.3.md`（已包含 v0.3 新增 UI 规范，功能待实现）
 - 数据模型：`docs/DATA_MODEL.md`（稳定单份，以当前代码为唯一事实依据）
 - 测试规范：`docs/TEST.md`（稳定单份）
 - 上版测试用例：`docs/TEST_v0.2.md`（v0.2 特有：数据导入/导出与 DateNote 的详细测试用例）
 - 时间线 Excel 格式：`docs/TIMELINE_EXCEL_FORMAT.md`（八列模板、示例数据与导入约束）
-- 开发计划：`docs/PLAN_v0.3.md`（当前为 v0.2 复制稿，待按 v0.3 需求重新制定）
-- 视觉参考：`docs/ui-mockup.html`（位于 `docs/` 下，是既有三栏布局的具象化视觉基准）
+- 开发计划：`docs/PLAN_v0.3.md`（已按 v0.3 需求重写为 A–F 六阶段执行计划，状态「待开工」）
+- 视觉参考：`docs/ui-mockup.html`（临时视觉确认文件，随当前版本演进，不归档、不建副本）
 
-> **v0.3 文档状态：** `PRD_v0.3.md` 已记录本版已确认需求，`TECH_DESIGN_v0.3.md` 已补充横线与只读时间线的技术设计；`PLAN_v0.3.md`、`UI_DESIGN_v0.3.md` 仍为 v0.2 复制稿。对应计划与 UI 规范完成前，不得将复制稿中的旧范围当作 v0.3 新增功能的已确认方案；文档之间不一致时先向用户说明。
+> **v0.3 文档状态：** 四份 v0.3 文档均已对齐——`PRD_v0.3.md` 记录本版已确认需求，`TECH_DESIGN_v0.3.md` 补充横线与只读时间线的技术设计，`UI_DESIGN_v0.3.md` 补齐 v0.3 新增 UI 规范（含文首「v0.3 变更索引」，可直接定位本次新增章节），`PLAN_v0.3.md` 已重写为 A–F 六阶段执行计划（状态「待开工」）。后续以该计划为唯一执行依据；文档之间不一致时先向用户说明。
 
 如果文档之间存在冲突、歧义或信息不足，先向用户说明，不要擅自决定。
 
-`ui-mockup.html` 是视觉落地参考（三栏布局、组件样式、日历与日记区的具体尺寸/间距/颜色组合），不是规范源。既有界面实现应以它为视觉对齐参照；权威规范仍以当前 `docs/UI_DESIGN_v0.3.md` / `docs/PLAN_v0.3.md` 为准，两者冲突时先向用户指出差异。v0.3 新增功能在对应 UI 与计划复制稿更新前，以 `docs/PRD_v0.3.md` 为需求基线，不擅自补设计。该文件为静态原型，不直接复制其代码，仅参照其视觉表现。
+`ui-mockup.html` 是临时视觉确认文件，不是规范源，也不进版本快照体系：
+1. 视觉规范以 `docs/UI_DESIGN_v0.3.md` 为准；原型与文档冲突时先向用户指出差异，不擅自以原型为准。
+2. 原型代码不复制到真实前端，只参照其视觉表现；交互与行为以真实前端实现为准。
+3. 不建副本、不归档历史版本、不进 `docs/history/`。
 
 ## 编码规范
 
@@ -103,9 +106,10 @@ Daylight 是一个 Local-first 的个人生活管理系统。
 
 ## 文档管理
 
-两类文档：
+三类文档：
 
 - 版本快照：`PRD_vX.Y.md`、`PLAN_vX.Y.md`、`TECH_DESIGN_vX.Y.md`、`UI_DESIGN_vX.Y.md`。每次迭代复制一份带新版本号的文件，旧版移入 `docs/history/vX.Y/` 归档，不删不改，只维护最新版。
 - 稳定单份：`LIFE.md`、`DATA_MODEL.md`、`TEST.md`、`AGENTS.md`、`README.md`。原地更新，只维护最新。
+- 临时文件：`ui-mockup.html`。原地累积演进，不复制副本、不进 `docs/history/`、不做版本快照。
 
 每次迭代流程：① 上一版收尾 commit + tag（如 `v0.1`）→ ② 旧版移入 `docs/history/vX.Y/` 归档，复制最新版为下一版本（`PRD_v0.1.md` → `PRD_v0.2.md`，其余同理）→ ③ 更新 `AGENTS.md`/`README.md` 的「当前版本」与文档索引指向新版 → ④ 临时需求草稿合并进新 PRD 后删除。

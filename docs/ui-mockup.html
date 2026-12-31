@@ -1,8 +1,18 @@
-<!-- 说明：本文件是纯视觉原型，仅作视觉/布局基准。
-     交互与行为（例如日历为纵向连续多年画布：滚轮纵向平移、Ctrl+滚轮/双指缩放、
-     拖拽平移，而非翻页）一律以真实前端实现与 UI_DESIGN_v0.2.md §8.3/§9.3 为准。
-     日期笔记格内展示为「固定 40px 格子内自动换行 + 超出裁切」，完整内容通过悬停浮层
-     查看（约 1 秒延迟，优先显示在格子上方，空间不足时改为下方并避开屏幕边缘）。 -->
+<!-- 说明：本文件是与用户临时沟通 UI 的视觉确认文件，不是规范源，也不归档历史副本。
+     权威规范以 docs/UI_DESIGN_v0.3.md 为准；本文件只追求「够用于视觉确认」的最简程度，
+     交互与行为一律以真实前端实现为准（日历为纵向连续多年画布，非翻页）。
+
+     v0.3 新增区块索引（累积保留，v0.1/v0.2 既有演示不删除）：
+       日期横线      CSS `.day-rule` / `.rule-option`   JS `lines`、renderCalendar、renderNote
+       时间线 Tab    CSS `.u-chart` / `.tl-*`            JS `timeTypes`、`tlRecords`、renderTimeline
+       Excel 导入    CSS `.tl-step` / `.tl-err-*`       JS openTlModal、renderTlActions、showTlPreview
+       分类配色      CSS `.type-*` / `.color-popover`    JS renderTypeList、改色 Popover
+
+     预览提示：
+       · 默认日期 12-22 有 5 条记录；点其他日期可看「单日空」状态
+       · 控制台执行 timeTypes.length = 0; renderTimeline() 可看「全局空」状态
+       · 控制台执行 showTlPreview(false) 可看 Excel 导入的「校验失败」态
+       · 设置页「导入时间线」可走完 选择文件 → 预览 → 确认导入 全流程 -->
 
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -28,6 +38,10 @@
     --mark-blue: #A9C4D8;
     --mark-rose: #EFB8BC;
     --mark-lavender: #C2B5D8;
+
+    /* v0.3 时间线颜色：未记录灰与导入错误文字色，与 tokens.css 保持一致 */
+    --timeline-empty: #E4DFD6;
+    --error-text: #B06A5E;
 
     --font-system: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
 
@@ -190,12 +204,13 @@
     position: relative;
     cursor: pointer;
     overflow: hidden;
+    padding-bottom: 5px;
     transition: background .12s;
   }
-  /* 有笔记时日期数字上移，为下方笔记让出空间；无笔记保持居中 */
+  /* 有笔记时日期数字上移，为下方笔记让出空间；无笔记保持居中。底部 5px 为横线带，始终预留 */
   .day.has-note {
     justify-content: flex-start;
-    padding: 2px 2px 6px;
+    padding: 2px 2px 5px;
   }
   .day.other-month { color: var(--tertiary); cursor: default; }
   .day:hover:not(.other-month):not(.selected) { background: var(--surface-secondary); }
@@ -213,16 +228,16 @@
   }
 
   .day-num { font-size: 12px; line-height: 1; }
-  /* 日记存在标记：底部深墨色小圆点，与荧光笔背景区分（绝对定位，不参与流式布局） */
-  .journal-dot {
+  /* v0.3 日期横线：日期格底边内侧色条，宽 60%、居中、距底边 3px，颜色为标记色加深一档 */
+  .day-rule {
     position: absolute;
     bottom: 3px;
     left: 50%;
     transform: translateX(-50%);
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: var(--primary);
+    width: 60%;
+    height: 2px;
+    border-radius: 1px;
+    pointer-events: none;
   }
   /* 日期笔记：日期数字下方换行展示，固定格内尽可能多显示，超出被裁切 */
   .day-note {
@@ -270,6 +285,7 @@
   }
   .hint span { display: inline-flex; align-items: center; gap: 5px; }
   .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .legend-rule { width: 12px; height: 2px; border-radius: 1px; }
 
   .journal-head {
     padding: var(--sp-xl) var(--sp-xl) var(--sp-lg);
@@ -385,7 +401,10 @@
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
   }
+  /* 三个 Tab 均分可用宽度，切换时标签位置不跳动 */
   .panel-tab {
+    flex: 1;
+    text-align: center;
     font-size: 13px;
     padding: var(--sp-sm) var(--sp-md);
     color: var(--secondary);
@@ -588,6 +607,183 @@
     z-index: 200;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ===== v0.3 日期横线选择器（标记与笔记 Tab，单选 6 项，所见即所得） ===== */
+  .rule-row { display: flex; gap: 6px; margin-top: 8px; }
+  .rule-option {
+    width: 36px; height: 26px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: var(--tertiary);
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .rule-option:hover { border-color: var(--border-strong); }
+  .rule-option.none { border-style: dashed; }
+  .rule-option.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .rule-bar {
+    position: absolute;
+    bottom: 3px; left: 50%;
+    transform: translateX(-50%);
+    width: 60%; height: 2px;
+    border-radius: 1px;
+  }
+
+  /* ===== v0.3 时间线 Tab（只读 U 型图） ===== */
+  .tl-head { position: relative; }
+  .tl-color-btn { position: absolute; top: 22px; right: var(--sp-xl); padding: 2px 8px; font-size: 12px; }
+  .tl-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: var(--sp-lg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-lg);
+  }
+  .u-chart { position: relative; height: 300px; flex-shrink: 0; margin: 0 -4px; }
+  .u-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .u-chart polyline { cursor: default; }
+  .u-chart polyline.hit { cursor: pointer; }
+  .u-detail {
+    position: absolute;
+    left: 50%; top: 60%;
+    transform: translate(-50%, -50%);
+    width: 76%;
+    text-align: center;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .u-detail .d-time { font-size: 15px; color: var(--primary); }
+  .u-detail .d-dur { font-size: 13px; color: var(--secondary); }
+  .u-detail .d-type {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    font-size: 13px; color: var(--secondary);
+  }
+  .u-detail .d-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .u-detail .d-note {
+    font-size: 12px; color: var(--tertiary); line-height: 1.5;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .u-detail .d-hint { font-size: 12px; color: var(--tertiary); }
+
+  .tl-list { display: flex; flex-direction: column; }
+  .tl-item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-sm);
+    height: 44px;
+    padding: 0 var(--sp-sm);
+    border-radius: var(--r-sm);
+    cursor: pointer;
+    transition: background .15s;
+  }
+  .tl-item:hover { background: var(--surface-secondary); }
+  .tl-item.selected { background: var(--surface-secondary); }
+  .tl-bar { width: 4px; height: 26px; border-radius: 2px; flex-shrink: 0; }
+  .tl-item.selected .tl-bar { width: 6px; }
+  .tl-range { font-size: 12px; color: var(--secondary); flex-shrink: 0; }
+  .tl-dur { font-size: 11px; color: var(--tertiary); flex-shrink: 0; }
+  .tl-type { font-size: 13px; color: var(--primary); flex-shrink: 0; }
+  .tl-note {
+    font-size: 11px; color: var(--tertiary);
+    flex: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  .tl-empty { text-align: center; padding: var(--sp-xl) 0 var(--sp-lg); color: var(--tertiary); }
+  .tl-empty .t1 { font-size: 15px; color: var(--secondary); margin-bottom: 6px; }
+  .tl-empty .t2 { font-size: 12px; line-height: 1.6; margin-bottom: var(--sp-md); }
+
+  /* ===== v0.3 时间线导入弹窗（三步在同一弹窗内推进） ===== */
+  .tl-step { display: flex; flex-direction: column; gap: var(--sp-md); }
+  .tl-step-meta { font-size: 12px; color: var(--tertiary); }
+  .tl-preview { font-size: 13px; color: var(--primary); line-height: 1.8; }
+  .tl-preview .k { color: var(--secondary); }
+  .tl-preview .tip { font-size: 12px; color: var(--tertiary); }
+  .tl-err-list {
+    max-height: 180px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+  }
+  .tl-err {
+    display: flex;
+    gap: var(--sp-sm);
+    padding: 8px 10px;
+    font-size: 12px;
+    color: var(--secondary);
+    border-bottom: 1px solid var(--border);
+  }
+  .tl-err:last-child { border-bottom: none; }
+  .tl-err .ln { color: var(--error-text); flex-shrink: 0; }
+  .tl-err-more { padding: 8px 10px; font-size: 12px; color: var(--tertiary); }
+
+  /* ===== v0.3 时间分类配色弹窗与改色 Popover ===== */
+  .type-list { max-height: 60vh; overflow-y: auto; border-top: 1px solid var(--border); }
+  .type-row { padding: var(--sp-md) 0; border-bottom: 1px solid var(--border); }
+  .type-main { display: flex; align-items: center; gap: var(--sp-md); }
+  .type-block { width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; }
+  .type-name { font-size: 14px; color: var(--primary); flex: 1; }
+  .type-edit { font-size: 12px; color: var(--secondary); cursor: pointer; }
+  .type-edit:hover { color: var(--primary); }
+  .type-sub {
+    display: flex; align-items: center; gap: 6px;
+    margin: 8px 0 0 32px;
+    font-size: 12px; color: var(--secondary);
+  }
+  .type-sub .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .type-sub .inherit { margin-left: auto; color: var(--tertiary); font-size: 11px; }
+  .type-empty { padding: var(--sp-2xl) 0; text-align: center; font-size: 13px; color: var(--tertiary); }
+
+  .color-popover {
+    position: fixed;
+    z-index: 400;
+    width: 216px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    box-shadow: 0 8px 28px rgba(41,40,36,.16);
+    padding: var(--sp-md);
+    display: none;
+    flex-direction: column;
+    gap: var(--sp-sm);
+  }
+  .color-popover.show { display: flex; }
+  .pop-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pop-swatch {
+    width: 24px; height: 24px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 2px solid transparent;
+  }
+  .pop-swatch.active { border-color: var(--accent); }
+  .pop-input {
+    width: 100%; height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--primary);
+    outline: none;
+  }
+  .pop-input:focus { border-color: var(--border-strong); }
+  .pop-input.error { border-color: var(--error-text); }
+  .pop-hint { font-size: 11px; color: var(--tertiary); }
+  .pop-error { font-size: 11px; color: var(--error-text); display: none; }
+  .pop-error.show { display: block; }
+  .pop-actions { display: flex; justify-content: flex-end; gap: 6px; }
 </style>
 </head>
 <body>
@@ -615,7 +811,7 @@
       </div>
     </nav>
     <div class="sidebar-footer">
-      <div class="version">Daylight v0.2 · 原型示意</div>
+      <div class="version">Daylight v0.3 · 原型示意</div>
     </div>
   </aside>
 
@@ -634,13 +830,13 @@
         </div>
         <div class="year-grid" id="yearGrid"></div>
         <div class="hint">
-          <span><i class="legend-dot" style="background:var(--primary)"></i>有日记</span>
+          <span><i class="legend-rule" style="background:#D99077"></i>日期横线</span>
           <span><i class="legend-dot" style="background:var(--mark-terracotta)"></i>暖棕</span>
           <span><i class="legend-dot" style="background:var(--mark-sage)"></i>鼠尾草绿</span>
           <span><i class="legend-dot" style="background:var(--mark-blue)"></i>柔和蓝</span>
           <span><i class="legend-dot" style="background:var(--mark-rose)"></i>柔和粉</span>
           <span><i class="legend-dot" style="background:var(--mark-lavender)"></i>淡紫</span>
-          <span style="margin-left:auto">提示：点击左侧导航切换视图 · 点击日期查看日记 · 删除日记会移入回收站 · 悬停有笔记的日期格约 1 秒可查看完整笔记</span>
+          <span style="margin-left:auto">提示：点击左侧导航切换视图 · 点击日期查看右侧三个 Tab · 删除日记会移入回收站 · 悬停有笔记的日期格约 1 秒可查看完整笔记</span>
         </div>
       </div>
     </div>
@@ -670,7 +866,14 @@
             <span class="btn" id="btnImport">导入数据包</span>
           </div>
         </div>
-        <div class="settings-meta">版本 v0.2 · 数据目录：项目根 /data</div>
+        <div class="settings-card">
+          <h3>时间线导入</h3>
+          <div class="desc">从 itime 导出的 Excel 文件导入时间记录与时间分类；只覆盖文件中出现日期的时间记录，不影响日记、附件、颜色标记、日期笔记与日期横线。整个文件原子生效，任一数据行不合法则全部不写入。</div>
+          <div class="data-actions">
+            <span class="btn primary" id="btnTlImport">导入时间线</span>
+          </div>
+        </div>
+        <div class="settings-meta">版本 v0.3 · 数据目录：项目根 /data</div>
       </div>
     </div>
   </div>
@@ -680,6 +883,7 @@
       <div class="panel-tabs">
         <div class="panel-tab active" data-tab="journal">日记</div>
         <div class="panel-tab" data-tab="note">标记与笔记</div>
+        <div class="panel-tab" data-tab="timeline">时间线</div>
       </div>
       <div class="panel-pane active" id="pane-journal">
         <div class="journal-head">
@@ -700,6 +904,10 @@
             <div class="color-swatch-row" id="swatchRow" style="margin-top:8px"></div>
           </div>
           <div>
+            <div class="section-label">日期横线</div>
+            <div class="rule-row" id="ruleRow"></div>
+          </div>
+          <div>
             <div class="section-label">日期笔记（≤30 字）</div>
             <textarea class="note-input" id="noteInput" maxlength="30" placeholder="为这一天写一句简短的话……" style="margin-top:8px"></textarea>
             <div class="note-meta" style="margin-top:8px">
@@ -707,6 +915,21 @@
               <span class="btn primary" id="btnSaveNote">保存</span>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- v0.3 时间线 Tab：只读，除「分类配色」外无任何编辑入口 -->
+      <div class="panel-pane" id="pane-timeline">
+        <div class="journal-head tl-head">
+          <div class="journal-date" id="tlDate"></div>
+          <div class="journal-weekday" id="tlMeta"></div>
+          <span class="btn ghost tl-color-btn" id="btnTypeColor">分类配色</span>
+        </div>
+        <div class="tl-body">
+          <div class="u-chart" id="uChart">
+            <div class="u-detail" id="uDetail"></div>
+          </div>
+          <div class="tl-list" id="tlList"></div>
         </div>
       </div>
     </div>
@@ -759,6 +982,45 @@
   </div>
 </div>
 
+<!-- v0.3 时间线导入弹窗：三步在同一弹窗内推进 -->
+<div class="modal-mask" id="tlModal">
+  <div class="modal">
+    <div class="modal-title">导入时间线</div>
+    <div id="tlStepFile" class="tl-step">
+      <div class="modal-desc" style="margin-bottom:0">从 itime 导出的 Excel 文件导入时间记录与时间分类。只覆盖文件中出现日期的时间记录，其他日期不受影响。</div>
+      <div class="import-file" id="tlFile" style="margin-bottom:0">选择 .xls / .xlsx 文件</div>
+      <input type="file" id="tlInput" accept=".xls,.xlsx" style="display:none">
+      <div class="tl-step-meta">单个文件不超过 20 MB，最多 100,000 行数据</div>
+    </div>
+    <div id="tlStepPreview" class="tl-step" style="display:none"></div>
+    <div class="modal-actions" id="tlActions"></div>
+  </div>
+</div>
+
+<!-- v0.3 时间分类配色弹窗：仅可改一级类型颜色，无新增/改名/删除/合并 -->
+<div class="modal-mask" id="colorModal">
+  <div class="modal">
+    <div class="modal-title">时间分类配色</div>
+    <div class="modal-desc">分类由导入自动生成，仅可修改一级时间类型的颜色；不支持新增、改名、删除或合并。</div>
+    <div class="type-list" id="typeList"></div>
+    <div class="modal-actions">
+      <span class="btn ghost" id="btnColorClose">关闭</span>
+    </div>
+  </div>
+</div>
+
+<!-- 改色 Popover：有序色板 + 自定义十六进制输入 -->
+<div class="color-popover" id="colorPopover">
+  <div class="pop-palette" id="popPalette"></div>
+  <input class="pop-input" id="popInput" maxlength="7" placeholder="#RRGGBB">
+  <div class="pop-error" id="popError">请输入 6 位十六进制颜色，如 #A586D9</div>
+  <div class="pop-hint">建议保持低饱和，避免高亮荧光色</div>
+  <div class="pop-actions">
+    <span class="btn ghost" id="popCancel">取消</span>
+    <span class="btn primary" id="popApply">应用</span>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -788,13 +1050,59 @@
 
   const MARK_COLORS = ['#F0B8A8', '#B8D4BE', '#A9C4D8', '#EFB8BC', '#C2B5D8'];
 
+  // v0.3 横线渲染色：标记色加深一档，只作用于渲染，存储仍是标记色本身
+  const RULE_COLORS = {
+    '#F0B8A8': '#D99077',
+    '#B8D4BE': '#8FB79B',
+    '#A9C4D8': '#7FA3BF',
+    '#EFB8BC': '#D48E96',
+    '#C2B5D8': '#9E8CBF',
+  };
+
+  // v0.3 日期横线：每个日期最多一条，与颜色标记、日期笔记互相独立
+  const lines = {
+    '2026-1-1': '#F0B8A8',
+    '2026-3-3': '#B8D4BE',
+    '2026-6-6': '#A9C4D8',
+    '2026-9-10': '#C2B5D8',
+    '2026-11-11': '#EFB8BC',
+    '2026-12-22': '#F0B8A8',
+    '2026-12-25': '#EFB8BC',
+  };
+
+  // v0.3 时间线：一级类型有序色板，顺序与 contracts 的 TIME_TYPE_COLOR_PALETTE 一致
+  const TL_PALETTE = ['#C97F6B', '#7FA98C', '#7FA0BE', '#C98890', '#9A8CBE', '#BFA475', '#7FA8A3', '#A98C86'];
+
+  // 时间分类：一级类型持有颜色，子类型继承上级颜色；清空本数组可预览「全局空」状态
+  const timeTypes = [
+    { id:'t1', name:'金融', color:'#7FA0BE', subs:['学习', '工作'] },
+    { id:'t2', name:'健康', color:'#7FA98C', subs:['运动'] },
+    { id:'t3', name:'生活', color:'#C98890', subs:['家务', '社交'] },
+  ];
+
+  // 时间记录：只读数据，仅由 Excel 导入产生
+  const tlRecords = {
+    '2026-12-22': [
+      { start:'08:10', end:'11:20', type:'金融', sub:'学习', note:'整理 Daylight 的时间线导入格式文档' },
+      { start:'11:30', end:'12:10', type:'生活', sub:'家务', note:'做午饭、收拾厨房' },
+      { start:'13:00', end:'15:40', type:'金融', sub:'工作', note:'对齐 U 型图与记录列表的视觉细节' },
+      { start:'16:00', end:'17:30', type:'健康', sub:'运动', note:'慢跑 5 公里' },
+      { start:'19:00', end:'21:20', type:'金融', sub:'学习', note:'' },
+    ],
+    '2026-12-15': [
+      { start:'09:30', end:'12:00', type:'金融', sub:'工作', note:'梳理 PRD 与 UI 规范' },
+    ],
+  };
+
   const state = {
     view: 'calendar',
     selected: '2026-12-22',
     selectedRecycleId: null,
     panelTab: 'journal',
     draftMark: null,
+    draftLine: null,
     draftNote: '',
+    tlSelected: null,
     notes: {
       '2026-1-1': '新年',
       '2026-2-14': '纪念日',
@@ -891,12 +1199,11 @@
         if (key === state.selected) cls.push('selected');
         const noteText = state.notes[key];
         if (noteText) cls.push('has-note');
-        const hasJournal = state.journals[key];
         const hasMark = marks[key];
         const styleAttr = hasMark ? ` style="background:${hasMark}"` : '';
-        const dot = hasJournal ? '<span class="journal-dot"></span>' : '';
+        const rule = lines[key] ? `<span class="day-rule" style="background:${RULE_COLORS[lines[key]]}"></span>` : '';
         const note = noteText ? `<span class="day-note">${noteText}</span>` : '';
-        html += `<div class="${cls.join(' ')}" data-key="${key}"${styleAttr}><span class="day-num">${d}</span>${dot}${note}</div>`;
+        html += `<div class="${cls.join(' ')}" data-key="${key}"${styleAttr}><span class="day-num">${d}</span>${note}${rule}</div>`;
       }
       html += '</div>';
       card.innerHTML = html;
@@ -905,10 +1212,12 @@
     grid.querySelectorAll('.day[data-key]').forEach(el => {
       el.addEventListener('click', () => {
         state.selected = el.dataset.key;
+        state.tlSelected = null;
         loadNoteDraft();
         renderCalendar();
         renderJournal();
         renderNote();
+        renderTimeline();
       });
       const noteText = state.notes[el.dataset.key];
       if (noteText) {
@@ -969,6 +1278,7 @@
   function loadNoteDraft() {
     const key = state.selected;
     state.draftMark = marks[key] || null;
+    state.draftLine = lines[key] || null;
     state.draftNote = state.notes[key] || '';
   }
 
@@ -988,9 +1298,313 @@
     none.addEventListener('click', () => { state.draftMark = null; renderNote(); });
     row.appendChild(none);
 
+    const ruleRow = $('ruleRow');
+    ruleRow.innerHTML = '';
+    const noRule = document.createElement('span');
+    noRule.className = 'rule-option none' + (state.draftLine === null ? ' active' : '');
+    noRule.textContent = '无';
+    noRule.addEventListener('click', () => { state.draftLine = null; renderNote(); });
+    ruleRow.appendChild(noRule);
+    MARK_COLORS.forEach(c => {
+      const o = document.createElement('span');
+      o.className = 'rule-option' + (state.draftLine === c ? ' active' : '');
+      o.innerHTML = `<span class="rule-bar" style="background:${RULE_COLORS[c]}"></span>`;
+      o.addEventListener('click', () => {
+        state.draftLine = state.draftLine === c ? null : c;
+        renderNote();
+      });
+      ruleRow.appendChild(o);
+    });
+
     const input = $('noteInput');
     input.value = state.draftNote;
     $('noteCount').textContent = input.value.length + ' / 30';
+  }
+
+  /* ===== v0.3 时间线 Tab ===== */
+  function parseMin(t) {
+    const parts = t.split(':').map(Number);
+    return parts[0] * 60 + parts[1];
+  }
+  function durText(mins) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h && m) return `${h} 小时 ${m} 分`;
+    if (h) return `${h} 小时`;
+    return `${m} 分`;
+  }
+  function typeOf(name) {
+    return timeTypes.find(t => t.name === name) || { name, color: '#BEB5A8', subs: [] };
+  }
+
+  // U 型图几何：左竖段 0:00–09:00、顶部弧段 09:00–15:00、右竖段 15:00–24:00
+  // top 为弧顶留白，给加粗后的线段留出描边空间；padX 只给左右刻度文字
+  const U = { h: 300, top: 12, arc: 78, padX: 32, bottom: 292 };
+  function uPoint(min, w) {
+    const x1 = U.padX;
+    const x2 = w - U.padX;
+    const vertLen = U.bottom - U.arc;
+    if (min <= 540) return [x1, U.bottom - (min / 540) * vertLen];
+    if (min <= 900) {
+      const t = (min - 540) / 360;
+      return [x1 + (x2 - x1) * t, U.arc - (U.arc - U.top) * Math.sin(Math.PI * t)];
+    }
+    const t2 = (min - 900) / 540;
+    return [x2, U.arc + t2 * vertLen];
+  }
+  function uSegment(a, b, w) {
+    const step = Math.max(1, (b - a) / 48);
+    const pts = [];
+    for (let m = a; m < b; m += step) {
+      const p = uPoint(m, w);
+      pts.push(p[0].toFixed(1) + ',' + p[1].toFixed(1));
+    }
+    const last = uPoint(b, w);
+    pts.push(last[0].toFixed(1) + ',' + last[1].toFixed(1));
+    return pts.join(' ');
+  }
+
+  function renderUChart(records, globalEmpty) {
+    const chart = $('uChart');
+    const old = chart.querySelector('svg');
+    if (old) old.remove();
+    const w = chart.clientWidth || 332;
+    const parts = [];
+    parts.push(`<svg viewBox="0 0 ${w} ${U.h}">`);
+    parts.push(`<polyline points="${uSegment(0, 1440, w)}" fill="none" stroke="var(--timeline-empty)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>`);
+    if (!globalEmpty) {
+      records.forEach((r, i) => {
+        const a = parseMin(r.start);
+        const b = parseMin(r.end);
+        const pts = uSegment(a, b, w);
+        const selected = i === state.tlSelected;
+        if (selected) parts.push(`<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>`);
+        parts.push(`<polyline points="${pts}" fill="none" stroke="${typeOf(r.type).color}" stroke-width="${selected ? 16 : 12}" stroke-linecap="round" stroke-linejoin="round"/>`);
+        parts.push(`<polyline class="hit" data-i="${i}" points="${pts}" fill="none" stroke="transparent" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>`);
+      });
+    }
+    const ticks = [
+      [U.padX - 11, U.bottom, 'end', '0:00'],
+      [U.padX - 11, U.arc, 'end', '09:00'],
+      [w - U.padX + 11, U.arc, 'start', '15:00'],
+      [w - U.padX + 11, U.bottom, 'start', '24:00'],
+    ];
+    ticks.forEach(t => parts.push(`<text x="${t[0]}" y="${t[1]}" text-anchor="${t[2]}" dominant-baseline="middle" font-size="10" fill="var(--tertiary)">${t[3]}</text>`));
+    parts.push('</svg>');
+    chart.insertAdjacentHTML('afterbegin', parts.join(''));
+    chart.querySelectorAll('polyline.hit').forEach(el => {
+      el.addEventListener('click', () => {
+        state.tlSelected = Number(el.dataset.i);
+        renderTimeline();
+      });
+    });
+  }
+
+  function renderTlDetail(records, globalEmpty) {
+    const d = $('uDetail');
+    if (globalEmpty) { d.innerHTML = '<div class="d-hint">还没有时间分类</div>'; return; }
+    if (!records.length) { d.innerHTML = '<div class="d-hint">这一天没有时间记录</div>'; return; }
+    const sel = records[state.tlSelected];
+    if (!sel) { d.innerHTML = '<div class="d-hint">点击弧段或下方记录查看详情</div>'; return; }
+    d.innerHTML = `
+      <div class="d-time">${sel.start} – ${sel.end}</div>
+      <div class="d-dur">${durText(parseMin(sel.end) - parseMin(sel.start))}</div>
+      <div class="d-type"><span class="d-dot" style="background:${typeOf(sel.type).color}"></span>${sel.sub ? sel.type + ' · ' + sel.sub : sel.type}</div>
+      ${sel.note ? `<div class="d-note">${sel.note}</div>` : ''}`;
+  }
+
+  function renderTlList(records, globalEmpty) {
+    const list = $('tlList');
+    list.innerHTML = '';
+    if (globalEmpty) {
+      list.innerHTML = `<div class="tl-empty">
+        <div class="t1">还没有时间记录</div>
+        <div class="t2">时间记录通过导入 Excel 获得，导入入口在设置页。</div>
+        <span class="btn ghost" id="btnGoSettings">前往设置页</span>
+      </div>`;
+      $('btnGoSettings').addEventListener('click', () => switchView('settings'));
+      return;
+    }
+    records.forEach((r, i) => {
+      const el = document.createElement('div');
+      el.className = 'tl-item' + (i === state.tlSelected ? ' selected' : '');
+      el.innerHTML = `
+        <span class="tl-bar" style="background:${typeOf(r.type).color}"></span>
+        <span class="tl-range">${r.start} – ${r.end}</span>
+        <span class="tl-dur">${durText(parseMin(r.end) - parseMin(r.start))}</span>
+        <span class="tl-type">${r.sub ? r.type + ' · ' + r.sub : r.type}</span>
+        <span class="tl-note">${r.note || ''}</span>`;
+      el.addEventListener('click', () => {
+        state.tlSelected = i;
+        renderTimeline();
+      });
+      list.appendChild(el);
+    });
+  }
+
+  function renderTimeline() {
+    const key = state.selected;
+    $('tlDate').textContent = fmtDate(key);
+    $('tlMeta').textContent = weekdayOf(key) + (key === TODAY ? ' · 今天' : '');
+    const globalEmpty = timeTypes.length === 0;
+    const records = globalEmpty ? [] : (tlRecords[key] || []);
+    if (state.tlSelected !== null && state.tlSelected >= records.length) state.tlSelected = null;
+    renderUChart(records, globalEmpty);
+    renderTlDetail(records, globalEmpty);
+    renderTlList(records, globalEmpty);
+  }
+
+  /* ===== v0.3 时间线导入弹窗（选择文件 → 预览校验 → 写入，同一弹窗内推进） ===== */
+  let tlFileName = null;
+
+  function openTlModal() {
+    tlFileName = null;
+    $('tlFile').textContent = '选择 .xls / .xlsx 文件';
+    $('tlFile').classList.remove('has-file');
+    $('tlInput').value = '';
+    $('tlStepFile').style.display = 'flex';
+    $('tlStepPreview').style.display = 'none';
+    renderTlActions('file');
+    $('tlModal').classList.add('show');
+  }
+  function closeTlModal() {
+    $('tlModal').classList.remove('show');
+  }
+  function renderTlActions(step) {
+    const a = $('tlActions');
+    a.innerHTML = '';
+    const cancel = document.createElement('span');
+    cancel.className = 'btn ghost';
+    cancel.textContent = '取消';
+    cancel.addEventListener('click', closeTlModal);
+    a.appendChild(cancel);
+    if (step === 'file') {
+      const next = document.createElement('span');
+      next.className = 'btn primary';
+      next.textContent = '预览';
+      next.addEventListener('click', () => {
+        if (!tlFileName) { toast('请先选择文件'); return; }
+        showTlPreview(true);
+      });
+      a.appendChild(next);
+    } else if (step === 'ok') {
+      const ok = document.createElement('span');
+      ok.className = 'btn primary';
+      ok.textContent = '确认导入';
+      ok.addEventListener('click', doTlImport);
+      a.appendChild(ok);
+    }
+  }
+  function showTlPreview(ok) {
+    $('tlStepFile').style.display = 'none';
+    const box = $('tlStepPreview');
+    box.style.display = 'flex';
+    if (ok) {
+      box.innerHTML = `
+        <div class="tl-preview">
+          <div><span class="k">Sheet：</span>时间记录</div>
+          <div><span class="k">将覆盖：</span>2 个日期 · 共 6 条记录</div>
+          <div class="tip">只覆盖上述日期的时间记录，其他日期不受影响。</div>
+        </div>`;
+      renderTlActions('ok');
+    } else {
+      const errs = [
+        ['第 3 行', '开始时间', '格式应为 HH:MM，实际为「8点10分」'],
+        ['第 7 行', '日期', '不是合法日期「2026-02-30」'],
+        ['第 9 行', '一级类型', '缺失必填项'],
+      ];
+      box.innerHTML = `
+        <div class="tl-err-list">
+          ${errs.map(e => `<div class="tl-err"><span class="ln">${e[0]}</span><span>· ${e[1]} ·</span><span>${e[2]}</span></div>`).join('')}
+          <div class="tl-err-more">共 3 条问题，未写入任何数据</div>
+        </div>
+        <div class="tl-preview tip">修正 Excel 后重新导入。</div>`;
+      renderTlActions('fail');
+    }
+  }
+  function doTlImport() {
+    const a = $('tlActions');
+    a.innerHTML = '<span class="btn primary" style="opacity:.6;pointer-events:none">导入中…</span>';
+    setTimeout(() => {
+      closeTlModal();
+      toast('已导入时间记录');
+      renderTimeline();
+    }, 900);
+  }
+
+  /* ===== v0.3 时间分类配色弹窗与改色 Popover ===== */
+  let popIndex = null;
+  let popColor = null;
+
+  function renderTypeList() {
+    const list = $('typeList');
+    list.innerHTML = '';
+    if (!timeTypes.length) {
+      list.innerHTML = '<div class="type-empty">还没有时间分类，导入 Excel 文件后自动生成。</div>';
+      return;
+    }
+    timeTypes.forEach((t, i) => {
+      const subs = t.subs.map(s => `
+        <div class="type-sub">
+          <span class="dot" style="background:${t.color}"></span>
+          <span>${s}</span>
+          <span class="inherit">继承上级颜色</span>
+        </div>`).join('');
+      const row = document.createElement('div');
+      row.className = 'type-row';
+      row.innerHTML = `
+        <div class="type-main">
+          <span class="type-block" style="background:${t.color}"></span>
+          <span class="type-name">${t.name}</span>
+          <span class="type-edit">改色</span>
+        </div>${subs}`;
+      row.querySelector('.type-edit').addEventListener('click', (e) => openPopover(i, e.currentTarget));
+      list.appendChild(row);
+    });
+  }
+
+  function syncPopover() {
+    document.querySelectorAll('#popPalette .pop-swatch').forEach((el, idx) => {
+      el.classList.toggle('active', TL_PALETTE[idx].toLowerCase() === (popColor || '').toLowerCase());
+    });
+  }
+
+  function openPopover(i, anchor) {
+    popIndex = i;
+    popColor = timeTypes[i].color;
+    const palette = $('popPalette');
+    palette.innerHTML = '';
+    TL_PALETTE.forEach(c => {
+      const s = document.createElement('span');
+      s.className = 'pop-swatch';
+      s.style.background = c;
+      s.addEventListener('click', () => {
+        popColor = c;
+        $('popInput').value = '';
+        $('popInput').classList.remove('error');
+        $('popError').classList.remove('show');
+        syncPopover();
+      });
+      palette.appendChild(s);
+    });
+    $('popInput').value = '';
+    $('popInput').classList.remove('error');
+    $('popError').classList.remove('show');
+    const pop = $('colorPopover');
+    pop.classList.add('show');
+    const rect = anchor.getBoundingClientRect();
+    const w = pop.offsetWidth;
+    const h = pop.offsetHeight;
+    let top = rect.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = rect.top - h - 6;
+    let left = Math.max(8, Math.min(rect.right - w, window.innerWidth - w - 8));
+    pop.style.left = left + 'px';
+    pop.style.top = Math.max(8, top) + 'px';
+    syncPopover();
+  }
+  function closePopover() {
+    $('colorPopover').classList.remove('show');
+    popIndex = null;
   }
 
   function renderRecycle() {
@@ -1172,6 +1786,7 @@
       document.querySelectorAll('.panel-tab').forEach(t => t.classList.toggle('active', t === tab));
       document.querySelectorAll('.panel-pane').forEach(p => p.classList.remove('active'));
       $('pane-' + state.panelTab).classList.add('active');
+      if (state.panelTab === 'timeline') renderTimeline();
     });
   });
 
@@ -1185,11 +1800,12 @@
     const note = state.draftNote.trim();
     if (note) state.notes[key] = note; else delete state.notes[key];
     if (state.draftMark) marks[key] = state.draftMark; else delete marks[key];
+    if (state.draftLine) lines[key] = state.draftLine; else delete lines[key];
     loadNoteDraft();
     renderCalendar();
     renderJournal();
     renderNote();
-    toast('已保存标记与笔记');
+    toast('已保存标记、横线与笔记');
   });
 
   $('btnExport').addEventListener('click', () => toast('已导出数据包（模拟）'));
@@ -1223,10 +1839,59 @@
     }, 900);
   });
 
+  /* ===== v0.3 事件绑定 ===== */
+  $('btnTlImport').addEventListener('click', openTlModal);
+  $('tlFile').addEventListener('click', () => $('tlInput').click());
+  $('tlInput').addEventListener('change', () => {
+    const f = $('tlInput').files[0];
+    if (!f) return;
+    tlFileName = f.name;
+    $('tlFile').textContent = `${f.name} · ${(f.size / 1024).toFixed(1)} KB`;
+    $('tlFile').classList.add('has-file');
+  });
+  $('tlModal').addEventListener('click', (e) => { if (e.target.id === 'tlModal') closeTlModal(); });
+
+  $('btnTypeColor').addEventListener('click', () => {
+    renderTypeList();
+    $('colorModal').classList.add('show');
+  });
+  $('btnColorClose').addEventListener('click', () => $('colorModal').classList.remove('show'));
+  $('colorModal').addEventListener('click', (e) => {
+    if (e.target.id === 'colorModal') $('colorModal').classList.remove('show');
+  });
+
+  $('popInput').addEventListener('input', () => {
+    const v = $('popInput').value.trim();
+    const ok = /^#[0-9A-Fa-f]{6}$/.test(v);
+    $('popInput').classList.toggle('error', v !== '' && !ok);
+    $('popError').classList.toggle('show', v !== '' && !ok);
+    if (ok) { popColor = v; syncPopover(); }
+  });
+  $('popCancel').addEventListener('click', closePopover);
+  $('popApply').addEventListener('click', () => {
+    const v = $('popInput').value.trim();
+    if (v && !/^#[0-9A-Fa-f]{6}$/.test(v)) { toast('请输入 6 位十六进制颜色'); return; }
+    if (popIndex !== null) timeTypes[popIndex].color = popColor;
+    closePopover();
+    renderTypeList();
+    renderTimeline();
+    toast('已更新分类颜色');
+  });
+  document.addEventListener('click', (e) => {
+    if (!$('colorPopover').classList.contains('show')) return;
+    if (e.target.closest('#colorPopover') || e.target.closest('.type-edit')) return;
+    closePopover();
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.panelTab === 'timeline') renderTimeline();
+  });
+
   loadNoteDraft();
   renderCalendar();
   renderJournal();
   renderNote();
+  renderTimeline();
 </script>
 </body>
 </html>

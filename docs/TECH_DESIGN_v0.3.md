@@ -349,7 +349,7 @@ daylight/
 | Calendar | 日期浏览、日历状态、日期导航 | v0.1 |
 | Journal | 日记创建、编辑、删除和附件 | v0.1 |
 | DateNote | 日期笔记（每日期一条，≤30 字符） | v0.2 |
-| Date Underline Marker | 独立日期横线的范围查询与按日期保存 | v0.3 待实现 |
+| Date Underline Marker | 独立日期横线的范围查询与按日期单条设置 | v0.3 待实现 |
 | Timeline | Excel 导入、二级分类、一级分类配色、单日记录只读查询 | v0.3 待实现 |
 | Vision Board | 愿望和图片管理 | 暂缓 |
 | Goals | 人生方向和长期目标 | 暂缓 |
@@ -370,7 +370,7 @@ daylight/
 
 v0.2 已交付 Calendar、Journal、DateNote、Date Marker、ZIP 数据导入导出、本地存储与基础 Settings。v0.3 只新增以下两组能力：
 
-1. **日期横线标记：** 独立 contracts、Repository、Service、API 和前端状态；复用现有 `MarkerColor` 五色，但不复用 `date_marker` 表。
+1. **日期横线标记：** 独立 contracts、Repository、Service、API 和前端状态；复用现有 `MarkerColor` 五色，但不复用 `date_marker` 表；每日期最多一条，改色即更新同一行。
 2. **只读 Timeline：** 新增 `modules/timeline`，内聚分类、时间记录、Excel 导入和只读查询；前端新增时间线 tab、分类配色界面和 SVG 组件。
 
 横线阶段不得依赖 Timeline 表、Excel 解析库或时间线 API。Timeline 导入不得读取、生成、修改或删除日期横线。
@@ -471,7 +471,7 @@ v0.2 已交付 Calendar、Journal、DateNote、Date Marker、ZIP 数据导入导
 - 手动颜色标记不依赖日记存在。
 - 删除日记不应删除手动颜色标记。
 
-日记存在标记不需要单独存储，通过查询 Journal 得出（仅统计 `deleted_at IS NULL` 的正常日记）。
+日记存在标记不需要单独存储，通过查询 Journal 得出（仅统计 `deleted_at IS NULL` 的正常日记）。v0.3 起日历不再渲染该圆点（前端常量 `SHOW_JOURNAL_DOT = false`），但查询接口与计算逻辑保留，供恢复使用；该变更不影响本表与其他业务表结构。
 
 ### DateNote（v0.2 新增）
 
@@ -502,10 +502,10 @@ v0.2 已交付 Calendar、Journal、DateNote、Date Marker、ZIP 数据导入导
 约束：
 
 - 使用独立表 `date_underline_marker`，不扩展 `date_marker`，不增加 `deleted_at`。
-- 建立 `UNIQUE(date, color)`，由数据库保证同一天同颜色最多一条，一天最多五条。
+- 建立 `UNIQUE(date)`，由数据库保证同一天最多一条横线；颜色从五色中任选一种，改色即更新该行，不产生第二条记录。
 - 不保存名称、备注、分类、排序字段或时间线关联 ID。
-- 前端始终按 contracts 中 `MARKER_COLORS` 的固定顺序展示，不支持手动排序。
-- 按日期保存颜色集合时，未变化记录保留原 ID，仅删除移除项并插入新增项。
+- 因一天至多一条，不再需要排序字段与固定顺序展示规则。
+- 按日期保存时按 `date` 做 upsert：无横线则插入，已有横线则更新 `color`，`id` 保持不变，清空则删除该行。
 
 ### TimeType（v0.3 待实现）
 
@@ -555,7 +555,7 @@ v0.2 已交付 Calendar、Journal、DateNote、Date Marker、ZIP 数据导入导
 - `time_type_id`、`time_subcategory_id` 使用外键；Service 同时校验子类型确实属于记录的一级类型。
 - 不保存 duration 字段，显示时长及未来统计统一使用 `end_minute - start_minute`。
 - 同一天记录不得重叠，相邻记录允许前一条 `end_minute` 等于后一条 `start_minute`。
-- 上述四张表通过同一个新的 Drizzle migration 加入；迁移必须保留既有数据，禁止删库重建。
+- 上述四张表按交付阶段拆分为两个新的 Drizzle migration 加入：`date_underline_marker` 单独一个（日历横线先交付），`time_type` / `time_subcategory` / `time_entry` 一个（时间线后交付）；两个迁移均必须保留既有数据，禁止删库重建。
 
 ## 6.3 时间数据分析扩展边界（不提前实现）
 
@@ -632,7 +632,7 @@ interface JournalRepository {
 
 ## 7.3 v0.3 Repository 边界
 
-- 日期横线 Repository 只提供范围查询和“按日期同步颜色集合”；同步操作在一个事务中保留未变化记录，不暴露排序或时间线关联能力。
+- 日期横线 Repository 只提供范围查询和“按日期设置单条横线”；设置操作按 `date` upsert（插入、改色或删除），`id` 在改色时保持不变，不暴露排序或时间线关联能力。
 - Timeline 查询 Repository 只提供单日记录查询和分类树查询，返回领域对象，不直接返回 Drizzle 行结构。
 - Timeline 导入 Repository 只提供当前导入用例需要的分类查找/创建、涉及日期记录替换能力；事务边界由 Application Service 统一协调。
 - 一级类型配色 Repository 只提供按 ID 更新颜色，不提供分类新增、改名、删除或合并方法。
@@ -692,14 +692,14 @@ v0.3 设计端点（待实现）：
 | Method | Endpoint | 作用 |
 |---|---|---|
 | GET | `/api/v1/date-underline-markers?from=...&to=...` | 获取日期范围内的横线 |
-| PUT | `/api/v1/date-underline-markers/:date` | 按日期原子保存完整颜色集合，空数组表示清空横线 |
+| PUT | `/api/v1/date-underline-markers/:date` | 按日期设置单条横线，`color` 为空表示清空横线 |
 | GET | `/api/v1/timeline/:date` | 获取选中日期的只读时间记录、分类与颜色 |
 | GET | `/api/v1/timeline-types` | 获取一级类型及子类型树 |
 | PATCH | `/api/v1/timeline-types/:id` | 仅修改一级时间类型颜色 |
 | POST | `/api/v1/timeline-import/preview` | multipart 上传并解析一个 Excel，返回预览 ID、Sheet 名称、覆盖日期数和记录数 |
 | POST | `/api/v1/timeline-import/:previewId/commit` | 二次确认后提交对应预览，原子替换涉及日期的时间记录 |
 
-日期横线 PUT 请求体为 `{ "colors": ["sage", "blue"] }`：数组最多五项、不得重复、每项必须是 `MarkerColor`。一级类型配色 PATCH 请求体仅允许 `{ "color": "#A586D9" }`，严格 Schema 拒绝其他字段。
+日期横线 PUT 请求体为 `{ "color": "sage" }` 或 `{ "color": null }`：`color` 为单个 `MarkerColor` 或 `null`，不接受数组、重复值或多色集合。一级类型配色 PATCH 请求体仅允许 `{ "color": "#A586D9" }`，严格 Schema 拒绝其他字段。
 
 Timeline 单日响应同时返回 `startMinute`、`endMinute`、格式化时间、重新计算的 `durationMinutes`、一级/二级分类、备注和一级类型颜色，避免前端重复实现时间解析与配色继承规则。
 
@@ -1175,9 +1175,10 @@ DateNote：
 
 DateUnderlineMarker（v0.3）：
 
-- 五色枚举、数组去重与最多五条校验；`UNIQUE(date, color)` 在数据库层生效。
-- 按日期保存集合具有原子性，未变化记录 ID 保留，空集合只清空横线。
-- 固定颜色顺序展示，与荧光笔背景、日记圆点、DateNote 同时存在时互不覆盖。
+- 五色枚举校验；每日期最多一条由 `UNIQUE(date)` 在数据库层生效，重复设置被拒绝或转为改色。
+- 按日期设置具有原子性：无记录时插入、已有记录时只更新 `color` 且 `id` 不变、`color` 为 `null` 时删除该行。
+- 改色后记录数仍为 1，不出现同日两条横线；与荧光笔背景、DateNote 同时存在时互不覆盖。
+- 日记存在圆点默认不渲染（`SHOW_JOURNAL_DOT = false`），改为 `true` 时横线与圆点仍互不覆盖。
 - Excel 导入不读取或修改横线；应用重启和 ZIP 往返后横线保持一致。
 
 Timeline Excel 导入与分类（v0.3）：
@@ -1274,7 +1275,7 @@ SQLite + Local File Storage
 | 搜索 | SQL + SQLite FTS | 先满足基础检索 |
 | 向量检索 | 暂缓 | 实际需求出现后再引入 |
 | 数据导入导出 | 数据库整体替换 + 附件复用（`filePath`+`fileSize`） | 单机备份与单向交接，覆盖语义 |
-| 日期横线 | 独立表 + 按日期原子保存颜色集合 | 与荧光笔、笔记和 Timeline 解耦 |
+| 日期横线 | 独立表 + `UNIQUE(date)` 单条 upsert | 与荧光笔、笔记和 Timeline 解耦 |
 | Timeline 数据 | 当天分钟数 + 稳定分类外键 | 便于单日展示、时长计算和未来统计 |
 | Timeline Excel 导入 | 后端单 Sheet 解析 + 预览会话 + 单事务按日期覆盖 | 二次确认与整文件原子性 |
 | Timeline Excel 解析库 | SheetJS CE（npm `xlsx`，Apache-2.0，精确锁版本） | 唯一可同时读取 `.xls` 与 `.xlsx` 的成熟方案 |
@@ -1352,7 +1353,7 @@ SQLite + Local File Storage
 
 以下决策作为 v0.3 设计与后续开发基准（沿用既有编号）：
 
-30. **横线独立交付：** 新增 `date_underline_marker`，复用五色但与 `date_marker`、Timeline 完全解耦；按日期 PUT 完整颜色集合并保留未变化记录 ID。
+30. **横线独立交付：** 新增 `date_underline_marker`，复用五色但与 `date_marker`、Timeline 完全解耦；每日期最多一条（`UNIQUE(date)`），按日期 PUT 单个 `color` 或 `null` 完成插入、改色与删除，改色时 `id` 保持不变。
 31. **Timeline 完全只读：** 使用独立 Timeline 模块，只实现 Excel 导入、分类树、单日查询和一级配色；不创建 TimeEntry 通用 CRUD、编辑 UI 或实时计时能力。
 32. **时间以分钟数保存：** `start_minute` / `end_minute` 使用 0–1440 的当天分钟数，时长不落库；同日不重叠、不跨天，`24:00` 仅用于结束。
 33. **分类与记录解耦：** 一级类型名称唯一，子类型在所属类型内唯一；按日期覆盖不删除分类，子类型继承一级颜色。
@@ -1507,7 +1508,8 @@ AI 开发助手在开发过程中必须遵守：
 
 **v0.3 新增架构验收项（待实现与验证）：**
 
-- [ ] 日期横线使用独立表和 `UNIQUE(date, color)`，按日期保存原子且保留未变化 ID，不依赖 Timeline。
+- [ ] 日期横线使用独立表和 `UNIQUE(date)`，每日期最多一条，按日期 upsert 原子完成插入/改色/删除且改色时 `id` 不变，不依赖 Timeline。
+- [ ] 日记存在圆点默认不渲染（`SHOW_JOURNAL_DOT = false`），计算逻辑与样式保留，改回 `true` 可完整恢复且不报错。
 - [ ] 四张 v0.3 表通过 migration 加入，既有用户数据完整保留，应用重启后数据仍在。
 - [ ] Timeline 仅提供导入和只读查询所需接口，不存在 TimeEntry 通用 CRUD、编辑 UI 或实时计时入口。
 - [ ] Excel 后端只解析第一个 Sheet，固定八列；非法行、重叠或任一写入失败时整个文件不生效。
