@@ -18,6 +18,8 @@ Daylight 是一个 Local-first 的个人生活管理系统。
 
 ## 项目文档
 
+**本节是项目文档清单的唯一维护位置**（`README.md` 只指向本节，不重复列表）。新增、改名、归档文档时只改这里，避免两处索引各自漂移。
+
 开始任务前，根据任务阅读相关文档：
 
 - 产品理念：`docs/LIFE.md`
@@ -26,7 +28,7 @@ Daylight 是一个 Local-first 的个人生活管理系统。
 - UI 设计：`docs/UI_DESIGN_v0.3.md`（已包含 v0.3 新增 UI 规范，功能待实现）
 - 数据模型：`docs/DATA_MODEL.md`（稳定单份，以当前代码为唯一事实依据）
 - 测试规范：`docs/TEST.md`（稳定单份）
-- 上版测试用例：`docs/TEST_v0.2.md`（v0.2 特有：数据导入/导出与 DateNote 的详细测试用例）
+- 上版测试用例：`docs/history/v0.2/TEST_v0.2.md`（v0.2 特有：数据导入/导出与 DateNote 的详细测试用例）
 - 时间线 Excel 格式：`docs/TIMELINE_EXCEL_FORMAT.md`（八列模板、示例数据与导入约束）
 - 开发计划：`docs/PLAN_v0.3.md`（已按 v0.3 需求重写为 A–F 六阶段执行计划，状态「待开工」）
 - 视觉参考：`docs/ui-mockup.html`（临时视觉确认文件，随当前版本演进，不归档、不建副本）
@@ -112,4 +114,4 @@ Daylight 是一个 Local-first 的个人生活管理系统。
 - 稳定单份：`LIFE.md`、`DATA_MODEL.md`、`TEST.md`、`AGENTS.md`、`README.md`。原地更新，只维护最新。
 - 临时文件：`ui-mockup.html`。原地累积演进，不复制副本、不进 `docs/history/`、不做版本快照。
 
-每次迭代流程：① 上一版收尾 commit + tag（如 `v0.1`）→ ② 旧版移入 `docs/history/vX.Y/` 归档，复制最新版为下一版本（`PRD_v0.1.md` → `PRD_v0.2.md`，其余同理）→ ③ 更新 `AGENTS.md`/`README.md` 的「当前版本」与文档索引指向新版 → ④ 临时需求草稿合并进新 PRD 后删除。
+每次迭代流程：① 上一版收尾 commit + tag（如 `v0.1`）→ ② 旧版移入 `docs/history/vX.Y/` 归档，复制最新版为下一版本（`PRD_v0.1.md` → `PRD_v0.2.md`，其余同理）→ ③ 更新 `README.md` 的「当前版本」描述，并更新本节文档清单（唯一维护位置）指向新版 → ④ 临时需求草稿合并进新 PRD 后删除。

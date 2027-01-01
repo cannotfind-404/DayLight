@@ -4,11 +4,11 @@
 
 ## 1. 运行方式
 
-测试框架：**vitest**（仅后端，`@daylight/server`）。前端 `@daylight/web` 当前无测试。
+测试框架：**vitest**，根级 `vitest.workspace.ts` 聚合三个工作区（`apps/server`、`apps/web`、`packages/contracts`）。主体是后端测试；`apps/web` 目前只有纯逻辑单测（`calendar/geometry`、`calendar/dates`、`calendar/markers`、`stores/calendar`），`packages/contracts` 有 `contracts.test.ts`（Zod schema 校验）。
 
 | 命令 | 位置 | 作用 |
 |---|---|---|
-| `npm test` | 仓库根目录 | 全量运行后端测试（推荐日常使用） |
+| `npm test` | 仓库根目录 | 全量运行三个工作区的测试（推荐日常使用） |
 | `npm run test` | `apps/server` | 同上，仅 server 工作区 |
 | `npm run test:watch` | `apps/server` | 监听模式，开发时持续重跑 |
 | `npx vitest run <文件路径>` | `apps/server` | 只跑指定文件，调试用 |
@@ -22,7 +22,7 @@ npx vitest run src/modules/journal/drizzle-journal.repository.test.ts
 ## 2. 测试文件约定
 
 - 命名：`*.test.ts`，与被测代码同目录或就近放置。
-- 后端测试统一位于 `apps/server/src/**` 下。
+- 后端测试统一位于 `apps/server/src/**` 下；前端纯逻辑单测位于 `apps/web/src/**`（`apps/web/vitest.config.ts` 的 `include` 为 `src/**/*.test.ts`）；`packages/contracts` 的 schema 测试位于 `packages/contracts/src/`。
 - **生产构建不包含测试**：`apps/server/tsconfig.build.json` 已排除 `src/**/*.test.ts` 与 `src/test/**`，因此测试代码不会进入 `dist/`。
 - 测试辅助工具放在 `apps/server/src/test/`（如 `test-db.ts`）。
 
@@ -77,7 +77,8 @@ await new Promise((r) => setTimeout(r, 2));
 ## 6. 测试分层约定
 
 - **Repository 层**：只测数据语义（CRUD、软删除/恢复/彻底删除、唯一约束、查询过滤），不测业务规则。
-- **Service 层**（阶段 D 起）：测业务规则（如「同一天最多一篇」、恢复冲突判定、附件清理流程），Repository 用真实内存库或 mock 二选一，保持单一职责。
+- **Service 层**（v0.1 计划的阶段 D 起，非 v0.3 的阶段 D）：测业务规则（如「同一天最多一篇」、恢复冲突判定、附件清理流程），Repository 用真实内存库或 mock 二选一，保持单一职责。
+- **前端纯逻辑层**：只测不依赖 DOM 的纯函数与 store（几何换算、日期计算、标记映射等），不引入组件挂载测试与快照测试。
 - **不做**：不在 Repository 测试里混入业务断言，不在 Service 测试里重复覆盖 Repository 已验证的数据语义。
 
 ## 7. 新增测试的检查清单
