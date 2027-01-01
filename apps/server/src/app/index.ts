@@ -13,6 +13,9 @@ import { createDateMarkerRouter } from '../modules/date-marker/date-marker.route
 import { DrizzleDateNoteRepository } from '../modules/date-note/drizzle-date-note.repository.js';
 import { DateNoteService } from '../modules/date-note/date-note.service.js';
 import { createDateNoteRouter } from '../modules/date-note/date-note.routes.js';
+import { DrizzleDateUnderlineMarkerRepository } from '../modules/date-underline-marker/drizzle-date-underline-marker.repository.js';
+import { DateUnderlineMarkerService } from '../modules/date-underline-marker/date-underline-marker.service.js';
+import { createDateUnderlineMarkerRouter } from '../modules/date-underline-marker/date-underline-marker.routes.js';
 import { LocalFileStorage } from '../infrastructure/storage/local-file-storage.js';
 import { DrizzleJournalAttachmentRepository } from '../modules/attachment/drizzle-attachment.repository.js';
 import { AttachmentService } from '../modules/attachment/attachment.service.js';
@@ -70,6 +73,13 @@ export function createApp(provider: DatabaseProvider, paths: DataPaths) {
   const dateNoteRepo = new DrizzleDateNoteRepository(provider);
   const dateNoteService = new DateNoteService(dateNoteRepo);
   app.use('/api/v1/date-notes', createDateNoteRouter(dateNoteService));
+
+  const dateUnderlineMarkerRepo = new DrizzleDateUnderlineMarkerRepository(provider);
+  const dateUnderlineMarkerService = new DateUnderlineMarkerService(dateUnderlineMarkerRepo);
+  app.use(
+    '/api/v1/date-underline-markers',
+    createDateUnderlineMarkerRouter(dateUnderlineMarkerService),
+  );
 
   const attachmentService = new AttachmentService(attachmentRepo, attachmentStorage, journalRepo);
   app.use('/api/v1/attachments', createAttachmentRouter(attachmentService));

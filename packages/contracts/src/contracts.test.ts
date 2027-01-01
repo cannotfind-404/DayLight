@@ -9,6 +9,9 @@ import {
   DateMarkerQuerySchema,
   UpsertDateNoteRequestSchema,
   DateNoteSchema,
+  UpsertDateUnderlineMarkerRequestSchema,
+  DateUnderlineMarkerSchema,
+  DateUnderlineMarkerQuerySchema,
   AttachmentSchema,
   DateStringSchema,
   IdSchema,
@@ -216,6 +219,99 @@ describe('contracts schemas', () => {
     });
     it('rejects a bad date', () => {
       expect(DateNoteSchema.safeParse({ ...valid, date: '2026/12/22' }).success).toBe(false);
+    });
+  });
+
+  describe('UpsertDateUnderlineMarkerRequestSchema', () => {
+    it('accepts a single marker color', () => {
+      expect(
+        UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: 'sage' }).success,
+      ).toBe(true);
+    });
+    it('accepts null to clear the underline', () => {
+      expect(
+        UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: null }).success,
+      ).toBe(true);
+    });
+    it('rejects missing color', () => {
+      expect(UpsertDateUnderlineMarkerRequestSchema.safeParse({}).success).toBe(false);
+    });
+    it('rejects undefined color (only an explicit null means clear)', () => {
+      expect(
+        UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: undefined }).success,
+      ).toBe(false);
+    });
+    it('rejects an unknown color name', () => {
+      expect(
+        UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: 'red' }).success,
+      ).toBe(false);
+    });
+    it('rejects an array of colors', () => {
+      expect(
+        UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: ['sage', 'blue'] }).success,
+      ).toBe(false);
+    });
+    it('rejects a single-element array of colors', () => {
+      expect(
+        UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: ['sage'] }).success,
+      ).toBe(false);
+    });
+    it('rejects duplicated colors in an array', () => {
+      expect(
+        UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: ['sage', 'sage'] }).success,
+      ).toBe(false);
+    });
+    it('rejects a multi-color comma-joined string', () => {
+      expect(
+        UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: 'sage,blue' }).success,
+      ).toBe(false);
+    });
+    it('rejects an empty string color', () => {
+      expect(UpsertDateUnderlineMarkerRequestSchema.safeParse({ color: '' }).success).toBe(false);
+    });
+  });
+
+  describe('DateUnderlineMarkerSchema', () => {
+    const valid = {
+      id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+      date: '2026-12-22',
+      color: 'terracotta',
+      createdAt: '2026-12-22T00:00:00.000Z',
+    };
+    it('accepts a valid underline marker', () => {
+      expect(DateUnderlineMarkerSchema.safeParse(valid).success).toBe(true);
+    });
+    it('rejects a bad id', () => {
+      expect(DateUnderlineMarkerSchema.safeParse({ ...valid, id: 'not-a-uuid' }).success).toBe(
+        false,
+      );
+    });
+    it('rejects a bad date', () => {
+      expect(DateUnderlineMarkerSchema.safeParse({ ...valid, date: '2026/12/22' }).success).toBe(
+        false,
+      );
+    });
+    it('rejects a null color in a stored record', () => {
+      expect(DateUnderlineMarkerSchema.safeParse({ ...valid, color: null }).success).toBe(false);
+    });
+    it('requires createdAt because the table has no updatedAt', () => {
+      const { createdAt: _omitted, ...withoutCreatedAt } = valid;
+      expect(DateUnderlineMarkerSchema.safeParse(withoutCreatedAt).success).toBe(false);
+    });
+  });
+
+  describe('DateUnderlineMarkerQuerySchema', () => {
+    it('accepts empty query', () => {
+      expect(DateUnderlineMarkerQuerySchema.safeParse({}).success).toBe(true);
+    });
+    it('accepts from and to', () => {
+      expect(
+        DateUnderlineMarkerQuerySchema.safeParse({ from: '2026-01-01', to: '2026-12-31' })
+          .success,
+      ).toBe(true);
+    });
+    it('rejects a malformed from', () => {
+      expect(DateUnderlineMarkerQuerySchema.safeParse({ from: 'bad' }).success).toBe(false);
     });
   });
 

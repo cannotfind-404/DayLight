@@ -69,6 +69,35 @@ export function yearCenterCanvasY(year: number): number {
   return yearTop(year) + YEAR_BLOCK_HEIGHT / 2;
 }
 
+/** 横线基准厚度（scale=1，屏幕与画布同值）。 */
+export const UNDERLINE_THICKNESS_BASE = 2;
+/** 屏幕厚度下限：缩放到很小时仍保持 2px，避免这一信息彻底消失。 */
+export const UNDERLINE_THICKNESS_MIN = 2;
+/** 屏幕厚度上限：放大时最多 4px，避免变成粗色块。 */
+export const UNDERLINE_THICKNESS_MAX = 4;
+/** 横线距日期格底边的距离（画布 px，§6.8「距底边 3px」）。 */
+export const UNDERLINE_BOTTOM_OFFSET = 3;
+/** 日期格底部为横线带恒定预留的高度（画布 px = 2px 线 + 3px 底距）。 */
+export const UNDERLINE_BAND_HEIGHT = UNDERLINE_THICKNESS_BASE + UNDERLINE_BOTTOM_OFFSET;
+
+/**
+ * 日期横线厚度（UI_DESIGN §6.8）：基准 2px，随日期格缩放，但屏幕厚度钳制在 [2px, 4px]。
+ * 画布整体由 CSS transform: scale() 缩放，因此「屏幕厚度」= 画布厚度 × scale。
+ * 要让屏幕厚度落在 [2, 4]，画布厚度必须写成 clamp(2*scale, 2, 4) / scale：
+ *   scale = 1    → 2/1   = 2px 画布 → 2px 屏幕（§6.8 的基准值）
+ *   scale = 0.25 → 2/0.25 = 8px 画布 → 2px 屏幕（缩到很小仍不消失）
+ *   scale = 2    → 4/2   = 2px 画布 → 4px 屏幕（放大到上限后不再变粗）
+ *   scale = 4    → 4/4   = 1px 画布 → 4px 屏幕
+ * 返回值单位为画布 px（scale=1 时的坐标系），供 CSS 变量 --cal-underline-thickness 使用。
+ */
+export function underlineThickness(scale: number): number {
+  const screen = Math.max(
+    UNDERLINE_THICKNESS_MIN,
+    Math.min(UNDERLINE_THICKNESS_MAX, UNDERLINE_THICKNESS_BASE * scale),
+  );
+  return screen / scale;
+}
+
 /**
  * 月卡内「日期网格」左上角相对月卡左上角的偏移（px，scale=1）。
  * 与 MonthCard.vue 样式锁定一致：
@@ -193,6 +222,8 @@ export function injectGeometryCssVars(): void {
     '--cal-month-card-height': MONTH_CARD_HEIGHT,
     '--cal-day-cell': DAY_CELL,
     '--cal-day-gap': DAY_GAP,
+    '--cal-underline-bottom-offset': UNDERLINE_BOTTOM_OFFSET,
+    '--cal-underline-band': UNDERLINE_BAND_HEIGHT,
   };
   for (const [k, v] of Object.entries(vars)) {
     root.style.setProperty(k, typeof v === 'number' ? `${v}px` : v);

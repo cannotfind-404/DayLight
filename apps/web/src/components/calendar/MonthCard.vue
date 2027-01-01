@@ -2,9 +2,10 @@
 // 单月卡片：固定 42 格（6×7）以保证月卡高度恒定，坐标模型依赖此高度。
 // 日期格内除日期数字外可展示当日笔记（8px、格内换行、超出裁切）；
 // 完整笔记通过约 1 秒悬停浮层展示，浮层 Teleport 到 body，避免被日历视口 overflow:hidden 裁切。
+// v0.3 新增日期横线：底边内侧的水平色条（UI_DESIGN §6.8），与荧光笔背景、日期笔记分属不同视觉通道。
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { buildMonthGrid, weekdayLabel } from '@/calendar/dates';
-import { MARKER_COLOR_VARS } from '@/calendar/markers';
+import { MARKER_COLOR_VARS, MARKER_UNDERLINE_COLOR_VARS } from '@/calendar/markers';
 import type { MarkerColor } from '@daylight/contracts';
 
 const props = defineProps<{
@@ -15,6 +16,7 @@ const props = defineProps<{
   journalDates: Set<string>; // 存在正常日记的日期集合（供底部日记圆点）
   dateMarkers: Map<string, MarkerColor>; // 手动颜色标记 date -> color（供荧光笔背景）
   dateNotes: Map<string, string>; // 日期笔记 date -> content（供日期格内展示与悬停浮层）
+  dateUnderlines: Map<string, MarkerColor>; // 日期横线 date -> color（供底边内侧色条）
 }>();
 
 const emit = defineEmits<{ select: [date: string] }>();
@@ -31,6 +33,12 @@ function hasJournal(date: string): boolean {
 function markerStyle(date: string): { background: string } | undefined {
   const color = props.dateMarkers.get(date);
   return color ? { background: MARKER_COLOR_VARS[color] } : undefined;
+}
+// 日期横线的渲染色（加深版）；非本月填充格不渲染，与日期数字的处理一致。
+function underlineStyle(date: string, inMonth: boolean): { background: string } | undefined {
+  if (!inMonth) return undefined;
+  const color = props.dateUnderlines.get(date);
+  return color ? { background: MARKER_UNDERLINE_COLOR_VARS[color] } : undefined;
 }
 // 取日期格内要展示的笔记文本（仅本月格、且内容非空时展示）
 function noteOf(date: string, inMonth: boolean): string | null {
@@ -172,6 +180,9 @@ onBeforeUnmount(hideTooltip);
           today: cell.date === today,
           selected: cell.date === selectedDate,
           'has-note': noteOf(cell.date, cell.inMonth) !== null,
+          /* 仅在圆点启用时追加圆点带；SHOW_JOURNAL_DOT 为 false 时该类永不出现，
+             底部空间只剩横线带 5px，与 v0.3 默认布局一致 */
+          'has-dot': SHOW_JOURNAL_DOT,
         }"
         :style="cell.inMonth ? markerStyle(cell.date) : undefined"
         @click="onCellClick(cell.date, cell.inMonth)"
@@ -182,6 +193,13 @@ onBeforeUnmount(hideTooltip);
         <span v-if="noteOf(cell.date, cell.inMonth)" class="day-note">{{
           noteOf(cell.date, cell.inMonth)
         }}</span>
+        <!-- v0.3 日期横线：底边内侧色条（UI_DESIGN §6.8）。绝对定位，不参与布局，
+             因此当天有无横线都不会让日期数字或笔记上下跳动；底部空间恒定预留（见 .day 样式） -->
+        <span
+          v-if="underlineStyle(cell.date, cell.inMonth)"
+          class="day-rule"
+          :style="underlineStyle(cell.date, cell.inMonth)"
+        />
         <!-- v0.3 停用日记存在圆点：几乎每天都有日记，圆点铺满整月造成视觉噪声；
              实现与样式均保留，将 SHOW_JOURNAL_DOT 改回 true 即可完整恢复 -->
         <span v-if="SHOW_JOURNAL_DOT && cell.inMonth && hasJournal(cell.date)" class="journal-dot" />
@@ -246,7 +264,7 @@ onBeforeUnmount(hideTooltip);
   gap: var(--cal-day-gap); /* 1px */
 }
 .day {
-  position: relative; /* 供底部日记圆点绝对定位 */
+  position: relative; /* 供底部日记圆点与日期横线绝对定位 */
   width: var(--cal-day-cell);
   height: var(--cal-day-cell);
   box-sizing: border-box;
@@ -254,6 +272,9 @@ onBeforeUnmount(hideTooltip);
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* 底部恒定预留横线带（UI_DESIGN §6.8：2px 线 + 3px 底距 = 5px）。
+     恒定预留而非「有横线才留」，避免同月内日期数字随有无横线上下跳动。 */
+  padding-bottom: var(--cal-underline-band);
   overflow: hidden; /* 笔记超出格子的部分在此裁切，保证不撑格、不溢出 */
   font-size: var(--text-caption);
   color: var(--color-text);
@@ -262,10 +283,11 @@ onBeforeUnmount(hideTooltip);
   user-select: none;
   transition: background 0.12s;
 }
-/* 有笔记：日期数字上移、为下方笔记腾出空间；底部留出日记圆点位置。无笔记时保持原有居中布局。 */
+/* 有笔记：日期数字上移、为下方笔记腾出空间；底部横线带与无笔记格一致（5px）。
+   旧版为日记圆点预留 8px，v0.3 圆点停用后收窄到横线带所需高度，笔记带因此多出 3px。 */
 .day.has-note {
   justify-content: flex-start;
-  padding: 1px 2px 8px;
+  padding: 1px 2px var(--cal-underline-band);
 }
 .day-num {
   line-height: 1.05; /* 12px → 12.6px，为笔记留出稳定空间 */
@@ -307,15 +329,41 @@ onBeforeUnmount(hideTooltip);
   font-weight: 600;
 }
 .journal-dot {
-  /* 日记存在标记：底部深墨色小圆点，与荧光笔背景区分 */
+  /* 日记存在标记：深墨色小圆点，与荧光笔背景区分。
+     v0.3 起横线占据底边内侧 3–5px，圆点必须让位：抬到横线带之上（6–10px），两者不重叠。
+     §6.4「恢复时须按 §6.8 的底部空间分配重新确认布局」即指此处的让位。 */
   position: absolute;
-  bottom: 3px;
+  bottom: calc(var(--cal-underline-band) + 1px);
   left: 50%;
   transform: translateX(-50%);
   width: 4px;
   height: 4px;
   border-radius: 50%;
   background: var(--color-text);
+}
+/* 圆点恢复时（SHOW_JOURNAL_DOT = true）在横线带之上追加 5px 圆点带，保证笔记不被圆点压住。
+   常量保持 false 时该 class 永不出现，横线布局与 v0.3 默认表现完全一致。 */
+.day.has-dot {
+  padding-bottom: calc(var(--cal-underline-band) + 5px);
+}
+.day.has-note.has-dot {
+  padding: 1px 2px calc(var(--cal-underline-band) + 5px);
+}
+/* 日期横线（UI_DESIGN §6.8）：底边内侧水平色条，与荧光笔背景、日期笔记分属不同视觉通道。
+   - 位置：距底边 3px；宽度：日期格宽度的 60% 且水平居中；颜色由内联 style 取加深版变量。
+   - 厚度不写死：--cal-underline-thickness 由 CalendarCanvas 按当前 scale 算出，
+     保证屏幕厚度恒在 [2px, 4px]（缩到很小也不消失、放大也不变成粗块）。
+   - 圆角取厚度的一半，scale=1 时正好是 §6.8 要求的 1px，其它缩放级别保持同样的胶囊形，
+     不会因为格子变小而变成直角矩形。
+   - 绝对定位：不参与布局，因此有无横线都不影响日期数字与笔记的位置。 */
+.day-rule {
+  position: absolute;
+  bottom: var(--cal-underline-bottom-offset);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60%;
+  height: var(--cal-underline-thickness);
+  border-radius: calc(var(--cal-underline-thickness) / 2);
 }
 /* 完整笔记浮层：固定定位挂到 body（不受日历 transform 与 overflow:hidden 影响），
    层级高于浮层容器、低于弹窗；pointer-events:none 不干扰日期格交互 */

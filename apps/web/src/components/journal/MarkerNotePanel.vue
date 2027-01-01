@@ -1,14 +1,23 @@
 <script setup lang="ts">
-// 「标记与笔记」tab：颜色标记与日期笔记共用底部同一个「保存」按钮。
-// 交互：改动先暂存在本地，点击保存后一次性提交，成功后即时刷新日历格展示。
+// 「标记与笔记」tab：颜色标记、日期横线、日期笔记三项共用底部同一个「保存」按钮。
+// 交互：改动先暂存在本地，点击保存后一次性提交（三项并行、只提交改动项），
+// 成功后即时刷新日历格展示；部分失败时按项提示并保留失败项的暂存值。
 import { computed, ref, watch } from 'vue';
 import { DATE_NOTE_MAX_LENGTH, MARKER_COLORS, type MarkerColor } from '@daylight/contracts';
 import { useCalendarStore } from '@/stores/calendar';
-import { MARKER_COLOR_VARS } from '@/calendar/markers';
+import {
+  MARKER_COLOR_VARS,
+  UNDERLINE_OPTIONS,
+  toggleUnderline,
+} from '@/calendar/markers';
+import { saveDateMarks, saveOutcomeNotice, type DateMarkValues } from '@/calendar/date-marks';
 import { useNoticeStore } from '@/stores/notice';
 import { upsertDateMarker, deleteDateMarker } from '@/api/date-marker';
 import { upsertDateNote } from '@/api/date-note';
-import { ApiError } from '@/api/error';
+import {
+  upsertDateUnderlineMarker,
+  deleteDateUnderlineMarker,
+} from '@/api/date-underline-marker';
 import BaseButton from '@/components/base/BaseButton.vue';
 
 // 日期笔记字符上限：与契约层共用同一常量（见 PRD_v0.2 §3.3.4）
@@ -26,25 +35,34 @@ const savedColor = computed<MarkerColor | null>(() =>
 const savedNote = computed<string>(() =>
   date.value ? calendar.dateNotes.get(date.value) ?? '' : '',
 );
+// 横线：与颜色标记分开存储，同一天可同时存在两者
+const savedUnderline = computed<MarkerColor | null>(() =>
+  date.value ? calendar.dateUnderlines.get(date.value) ?? null : null,
+);
 
 // 本地暂存值：切换日期或外部数据变化时重置，避免把 A 日期的改动带到 B 日期
 const stagedColor = ref<MarkerColor | null>(null);
+const stagedUnderline = ref<MarkerColor | null>(null);
 const stagedNote = ref('');
 const saving = ref(false);
 
 function resetStaged(): void {
   stagedColor.value = savedColor.value;
+  stagedUnderline.value = savedUnderline.value;
   stagedNote.value = savedNote.value;
 }
 
-// 是否有未保存的改动（标记或笔记任一不同即视为有改动）
+// 是否有未保存的改动（三项任一不同即视为有改动）
 const isDirty = computed(
-  () => stagedColor.value !== savedColor.value || stagedNote.value !== savedNote.value,
+  () =>
+    stagedColor.value !== savedColor.value ||
+    stagedUnderline.value !== savedUnderline.value ||
+    stagedNote.value !== savedNote.value,
 );
 const noteCount = computed(() => stagedNote.value.length);
 
 watch(date, resetStaged, { immediate: true });
-watch([savedColor, savedNote], () => {
+watch([savedColor, savedUnderline, savedNote], () => {
   // 仅在本地无改动时跟随外部刷新，避免覆盖用户正在编辑的内容
   if (!isDirty.value) resetStaged();
 });
@@ -68,37 +86,57 @@ function pickColor(color: MarkerColor | null): void {
   stagedColor.value = color;
 }
 
-// 提交暂存的标记与笔记；两者互不影响，任一失败都会提示并保留其余本地状态
+// 横线选项与切换逻辑来自共享模块（6 项、单选可取消），组件只负责渲染与点击。
+// 预览色取加深版变量，与日历格 .day-rule 完全一致。
+// 单选 + 可取消：再次点击已选中的同一项即取消（等价于「无」），因此不单独放清除按钮。
+function pickUnderline(color: MarkerColor | null): void {
+  stagedUnderline.value = toggleUnderline(stagedUnderline.value, color);
+}
+
+// 提交三项暂存值：颜色标记 / 日期横线 / 日期笔记共用这一个保存动作。
+// 只提交改动项、三项并行；成功后按项同步到 store，失败项保留暂存值不清空。
 async function save(): Promise<void> {
   const d = date.value;
   if (!d || saving.value || !isDirty.value) return;
   saving.value = true;
   try {
-    // 颜色标记：仅当与已保存值不同才提交；选择「无」时删除（无标记则跳过，避免 404）
-    if (stagedColor.value !== savedColor.value) {
-      if (stagedColor.value === null) {
-        if (savedColor.value !== null) await deleteDateMarker(d);
-        calendar.unmarkDateMarker(d);
+    const saved: DateMarkValues = {
+      color: savedColor.value,
+      underline: savedUnderline.value,
+      note: savedNote.value,
+    };
+    const draft: DateMarkValues = {
+      color: stagedColor.value,
+      underline: stagedUnderline.value,
+      note: stagedNote.value,
+    };
+
+    const outcome = await saveDateMarks(d, saved, draft, {
+      upsertMarker: upsertDateMarker,
+      deleteMarker: deleteDateMarker,
+      upsertUnderline: upsertDateUnderlineMarker,
+      deleteUnderline: deleteDateUnderlineMarker,
+      upsertNote: upsertDateNote,
+    });
+
+    // 只把真正保存成功的项写回 store：失败项保持服务端旧值，
+    // 于是 isDirty 仍为真、按钮仍可用，用户改的内容原样留在暂存里可直接重试。
+    for (const kind of outcome.saved) {
+      if (kind === 'color') {
+        if (stagedColor.value === null) calendar.unmarkDateMarker(d);
+        else calendar.markDateMarker(d, stagedColor.value);
+      } else if (kind === 'underline') {
+        if (stagedUnderline.value === null) calendar.unsetDateUnderline(d);
+        else calendar.setDateUnderline(d, stagedUnderline.value);
       } else {
-        await upsertDateMarker(d, stagedColor.value);
-        calendar.markDateMarker(d, stagedColor.value);
+        calendar.setDateNote(d, stagedNote.value);
       }
     }
 
-    // 日期笔记：空内容由后端按「清空」语义处理（删除该日期笔记并返回 null）
-    if (stagedNote.value !== savedNote.value) {
-      await upsertDateNote(d, stagedNote.value);
-      calendar.setDateNote(d, stagedNote.value);
-    }
-
-    calendar.refreshMarkers(); // 与服务端对齐（含范围缓存失效）
-    notice.push('success', '已保存标记与笔记');
-  } catch (e) {
-    const message =
-      e instanceof ApiError && e.code === 'VALIDATION_ERROR'
-        ? `笔记不能超过 ${NOTE_MAX} 个字符`
-        : '保存失败';
-    notice.error(message);
+    if (outcome.saved.length > 0) calendar.refreshMarkers(); // 与服务端对齐（含范围缓存失效）
+    const { kind, message } = saveOutcomeNotice(outcome);
+    if (kind === 'success') notice.push('success', message);
+    else notice.error(message);
   } finally {
     saving.value = false;
   }
@@ -123,6 +161,30 @@ async function save(): Promise<void> {
             @click="pickColor(sw.color)"
           >
             <span v-if="sw.color === null" class="none-mark">∅</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 日期横线 -->
+      <section class="block">
+        <p class="hint">在日期格底边画一条线，标出重要的日子。</p>
+        <div class="underlines">
+          <button
+            v-for="op in UNDERLINE_OPTIONS"
+            :key="op.label"
+            class="underline-swatch"
+            :class="{ active: stagedUnderline === op.color, none: op.color === null }"
+            :title="op.label"
+            :aria-label="op.label"
+            :aria-pressed="stagedUnderline === op.color"
+            @click="pickUnderline(op.color)"
+          >
+            <!-- 预览块内底部横线：位置/宽度/厚度与日历格一致，做到所见即所得 -->
+            <span
+              v-if="op.color !== null"
+              class="underline-preview"
+              :style="{ background: op.cssVar }"
+            />
           </button>
         </div>
       </section>
@@ -202,6 +264,53 @@ async function save(): Promise<void> {
   font-size: 14px;
   color: var(--color-text-muted);
   font-weight: 600;
+}
+/* 日期横线选择器（UI_DESIGN §7.6）：6 项、36×26px、间距 6px，320px 侧栏内可完整放下。
+   允许换行但不得横向滚动（§12 窄屏约束），因此用 flex-wrap 而非 nowrap。 */
+.underlines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* 每项即预览块：圆角矩形而非圆形——圆形会让人误以为这是第二种「颜色标记」 */
+.underline-swatch {
+  position: relative;
+  width: 36px;
+  height: 26px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 0;
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.underline-swatch:hover {
+  border-color: var(--color-border-strong);
+}
+/* 选中项以 Accent 描边高亮 */
+.underline-swatch.active {
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-ring);
+}
+/* 「无」：虚线边框、内部无横线，用于清除横线 */
+.underline-swatch.none {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+}
+.underline-swatch.none.active {
+  border-color: var(--color-accent);
+}
+/* 预览块内底部横线：距底边 3px、宽度 60% 居中、厚 2px，
+   与日历格 .day-rule 的几何一致（颜色取加深版变量），做到所见即所得。 */
+.underline-preview {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60%;
+  height: 2px;
+  border-radius: 1px;
 }
 .note-head {
   display: flex;

@@ -53,6 +53,17 @@ export {
 } from './date-note.js';
 export type { UpsertDateNoteRequest, DateNote, DateNoteQuery } from './date-note.js';
 
+export {
+  UpsertDateUnderlineMarkerRequestSchema,
+  DateUnderlineMarkerSchema,
+  DateUnderlineMarkerQuerySchema,
+} from './date-underline-marker.js';
+export type {
+  UpsertDateUnderlineMarkerRequest,
+  DateUnderlineMarker,
+  DateUnderlineMarkerQuery,
+} from './date-underline-marker.js';
+
 export { AttachmentSchema, CreateAttachmentRequestSchema } from './attachment.js';
 export type { Attachment, CreateAttachmentRequest } from './attachment.js';
 

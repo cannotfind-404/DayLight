@@ -4,7 +4,7 @@
 // Vue keyed v-for 自动回收远离视口的节点 → DOM 数量有上界。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useCalendarStore } from '@/stores/calendar';
-import { touchDistance, touchMidpoint, yearTop } from '@/calendar/geometry';
+import { touchDistance, touchMidpoint, underlineThickness, yearTop } from '@/calendar/geometry';
 import { todayStr } from '@/calendar/dates';
 import YearBlock from './YearBlock.vue';
 
@@ -29,6 +29,9 @@ function markInteracting() {
 const canvasStyle = computed(() => ({
   transform: `translate(${store.panX}px, ${store.panY}px) scale(${store.scale})`,
   willChange: interacting.value ? 'transform' : 'auto',
+  // 日期横线厚度随缩放反算（UI_DESIGN §6.8：屏幕厚度恒定在 2–4px）。
+  // 在画布根节点下发，MonthCard 的 .day-rule 通过继承读取，无需逐格传 prop。
+  '--cal-underline-thickness': `${underlineThickness(store.scale)}px`,
 }));
 
 let ro: ResizeObserver | null = null;
@@ -244,6 +247,7 @@ onBeforeUnmount(() => {
         :journal-dates="store.journalDates"
         :date-markers="store.dateMarkers"
         :date-notes="store.dateNotes"
+        :date-underlines="store.dateUnderlines"
         :style="{ top: yearTop(year) + 'px' }"
         class="year-block-positioned"
         @select="store.selectDateFromGrid"

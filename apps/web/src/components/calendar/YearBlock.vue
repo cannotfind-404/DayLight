@@ -10,6 +10,7 @@ defineProps<{
   journalDates: Set<string>;
   dateMarkers: Map<string, MarkerColor>;
   dateNotes: Map<string, string>;
+  dateUnderlines: Map<string, MarkerColor>;
 }>();
 
 const emit = defineEmits<{ select: [date: string] }>();
@@ -31,6 +32,7 @@ const months = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
         :journal-dates="journalDates"
         :date-markers="dateMarkers"
         :date-notes="dateNotes"
+        :date-underlines="dateUnderlines"
         @select="emit('select', $event)"
       />
     </div>

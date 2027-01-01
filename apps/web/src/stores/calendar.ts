@@ -18,6 +18,8 @@ import { parseDate, todayStr } from '@/calendar/dates';
 import { listJournalDates } from '@/api/journal';
 import { listDateMarkers } from '@/api/date-marker';
 import { listDateNotes } from '@/api/date-note';
+import { listDateUnderlineMarkers } from '@/api/date-underline-marker';
+import { useNoticeStore } from '@/stores/notice';
 import type { MarkerColor } from '@daylight/contracts';
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -52,6 +54,7 @@ export const useCalendarStore = defineStore('calendar', () => {
   const journalDates = ref<Set<string>>(new Set()); // 存在正常日记的日期集合
   const dateMarkers = ref<Map<string, MarkerColor>>(new Map()); // 手动颜色标记 date -> color
   const dateNotes = ref<Map<string, string>>(new Map()); // 日期笔记 date -> content（仅非空笔记）
+  const dateUnderlines = ref<Map<string, MarkerColor>>(new Map()); // 日期横线 date -> color
 
   // 已加载的标记数据范围（日期字符串字典序 == 时间序，可安全比较）
   let loadedFrom: string | null = null;
@@ -268,6 +271,8 @@ export const useCalendarStore = defineStore('calendar', () => {
   }
 
   // —— 标记加载：按渲染窗口覆盖的年份范围请求，范围只扩不减，已覆盖则跳过 ——
+  // 日记日期、颜色标记、日期笔记、日期横线共用同一次范围拉取（同一个 Promise.all），
+  // 因此切换年份 / 缩放 / 平移只在范围扩大时各发一次请求，不产生重复请求。
   async function loadMarkers(): Promise<void> {
     const years = renderYears.value;
     if (years.length === 0) return;
@@ -282,25 +287,36 @@ export const useCalendarStore = defineStore('calendar', () => {
     const nextTo = loadedTo !== null && loadedTo > to ? loadedTo : to;
 
     const seq = ++loadSeq;
-    const [journals, markers, notes] = await Promise.all([
-      listJournalDates(nextFrom, nextTo),
-      listDateMarkers(nextFrom, nextTo),
-      listDateNotes(nextFrom, nextTo),
-    ]);
-    if (seq !== loadSeq) return; // 已有更新的请求，丢弃过期响应
+    try {
+      const [journals, markers, notes, underlines] = await Promise.all([
+        listJournalDates(nextFrom, nextTo),
+        listDateMarkers(nextFrom, nextTo),
+        listDateNotes(nextFrom, nextTo),
+        listDateUnderlineMarkers(nextFrom, nextTo),
+      ]);
+      if (seq !== loadSeq) return; // 已有更新的请求，丢弃过期响应
 
-    journalDates.value = new Set(journals);
-    const map = new Map<string, MarkerColor>();
-    for (const m of markers) map.set(m.date, m.color);
-    dateMarkers.value = map;
-    // 只保留非空内容，空串视为无笔记（与后端「空即清空」语义一致）
-    const noteMap = new Map<string, string>();
-    for (const n of notes) {
-      if (n.content.trim() !== '') noteMap.set(n.date, n.content);
+      journalDates.value = new Set(journals);
+      const map = new Map<string, MarkerColor>();
+      for (const m of markers) map.set(m.date, m.color);
+      dateMarkers.value = map;
+      // 只保留非空内容，空串视为无笔记（与后端「空即清空」语义一致）
+      const noteMap = new Map<string, string>();
+      for (const n of notes) {
+        if (n.content.trim() !== '') noteMap.set(n.date, n.content);
+      }
+      dateNotes.value = noteMap;
+      const underlineMap = new Map<string, MarkerColor>();
+      for (const u of underlines) underlineMap.set(u.date, u.color);
+      dateUnderlines.value = underlineMap;
+      loadedFrom = nextFrom;
+      loadedTo = nextTo;
+    } catch (err) {
+      // 加载失败不阻断日历渲染（画布照常绘制，仅缺标记层），错误经既有 notice 提示。
+      // 刻意不更新 loadedFrom / loadedTo，使后续视口变化能重新发起请求自愈。
+      if (seq !== loadSeq) return; // 过期请求的失败不打扰用户
+      useNoticeStore().error(err instanceof Error ? err.message : '日历标记加载失败');
     }
-    dateNotes.value = noteMap;
-    loadedFrom = nextFrom;
-    loadedTo = nextTo;
   }
 
   // 渲染窗口变化时按需加载标记（内部判断是否已覆盖，不会频繁发请求）
@@ -332,6 +348,13 @@ export const useCalendarStore = defineStore('calendar', () => {
   function clearDateNote(date: string): void {
     dateNotes.value.delete(date);
   }
+  // 日期横线写操作后的本地同步：与颜色标记分开存储，互不影响。
+  function setDateUnderline(date: string, color: MarkerColor): void {
+    dateUnderlines.value.set(date, color);
+  }
+  function unsetDateUnderline(date: string): void {
+    dateUnderlines.value.delete(date);
+  }
   // 忽略「已覆盖」缓存，按当前渲染窗口重新拉取标记（写操作后与服务端对齐）
   function refreshMarkers(): void {
     loadedFrom = null;
@@ -347,6 +370,7 @@ export const useCalendarStore = defineStore('calendar', () => {
     journalDates,
     dateMarkers,
     dateNotes,
+    dateUnderlines,
     viewportW,
     viewportH,
     isFitMode,
@@ -375,6 +399,8 @@ export const useCalendarStore = defineStore('calendar', () => {
     removeJournalDate,
     setDateNote,
     clearDateNote,
+    setDateUnderline,
+    unsetDateUnderline,
     refreshMarkers,
   };
 });

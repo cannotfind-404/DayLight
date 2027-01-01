@@ -14,6 +14,9 @@ vi.mock('@/api/date-marker', () => ({
 vi.mock('@/api/date-note', () => ({
   listDateNotes: vi.fn().mockResolvedValue([]),
 }));
+vi.mock('@/api/date-underline-marker', () => ({
+  listDateUnderlineMarkers: vi.fn().mockResolvedValue([]),
+}));
 
 describe('calendar store viewport anchoring', () => {
   beforeEach(() => {

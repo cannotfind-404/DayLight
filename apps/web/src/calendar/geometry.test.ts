@@ -13,6 +13,11 @@ import {
   MONTH_DAYS_GRID_OFFSET_Y,
   MONTH_GAP,
   RENDER_BUFFER_YEARS,
+  UNDERLINE_BAND_HEIGHT,
+  UNDERLINE_BOTTOM_OFFSET,
+  UNDERLINE_THICKNESS_BASE,
+  UNDERLINE_THICKNESS_MAX,
+  UNDERLINE_THICKNESS_MIN,
   YEAR_BLOCK_HEIGHT,
   YEAR_BLOCK_WIDTH,
   YEAR_GAP,
@@ -24,6 +29,7 @@ import {
   renderYearRange,
   touchDistance,
   touchMidpoint,
+  underlineThickness,
   viewportCenterYear,
   zoomPanToAnchor,
   yearCenterCanvasY,
@@ -237,5 +243,53 @@ describe('touchMidpoint / touchDistance (pinch geometry)', () => {
 
   it('distance is zero for coincident points (guards pinch division by zero)', () => {
     expect(touchDistance({ x: 7, y: 7 }, { x: 7, y: 7 })).toBe(0);
+  });
+});
+
+describe('underlineThickness (UI_DESIGN §6.8 scaling rule)', () => {
+  it('is the 2px baseline at scale 1', () => {
+    expect(UNDERLINE_THICKNESS_BASE).toBe(2);
+    expect(UNDERLINE_THICKNESS_MIN).toBe(2);
+    expect(UNDERLINE_THICKNESS_MAX).toBe(4);
+    expect(underlineThickness(1)).toBe(2);
+  });
+
+  it('keeps the on-screen thickness within [2, 4] across the whole zoom range', () => {
+    // 画布由 transform: scale() 缩放，屏幕厚度 = 画布厚度 × scale。
+    // 逐档扫过 [MIN_SCALE, MAX_SCALE]，屏幕厚度必须始终落在 [2, 4]，
+    // 即「缩到很小仍保持 2px，放大最多 4px」。
+    for (let scale = MIN_SCALE; scale <= MAX_SCALE; scale += 0.05) {
+      const screen = underlineThickness(scale) * scale;
+      expect(screen).toBeGreaterThanOrEqual(UNDERLINE_THICKNESS_MIN - 1e-9);
+      expect(screen).toBeLessThanOrEqual(UNDERLINE_THICKNESS_MAX + 1e-9);
+    }
+  });
+
+  it('does not shrink below 2px on screen at the minimum zoom', () => {
+    // 回归点：若直接用固定 2px 画布厚度，缩到 0.25 后屏幕上只有 0.5px，横线等于消失。
+    expect(underlineThickness(MIN_SCALE) * MIN_SCALE).toBeCloseTo(2, 10);
+    expect(underlineThickness(MIN_SCALE)).toBeCloseTo(2 / MIN_SCALE, 10);
+  });
+
+  it('stops growing at 4px on screen beyond scale 2', () => {
+    expect(underlineThickness(2) * 2).toBeCloseTo(4, 10);
+    expect(underlineThickness(3) * 3).toBeCloseTo(4, 10);
+    expect(underlineThickness(MAX_SCALE) * MAX_SCALE).toBeCloseTo(4, 10);
+    // 画布厚度随 scale 增大而变小，屏幕厚度恒定 4px。
+    expect(underlineThickness(3)).toBeLessThan(underlineThickness(2));
+  });
+
+  it('scales with the cell while below the upper bound', () => {
+    // scale ∈ [1, 2] 区间内屏幕厚度随缩放线性增长（2 → 4），此时画布厚度恒为 2px。
+    for (const scale of [1, 1.2, 1.5, 1.8, 2]) {
+      expect(underlineThickness(scale)).toBeCloseTo(2, 10);
+      expect(underlineThickness(scale) * scale).toBeCloseTo(2 * scale, 10);
+    }
+  });
+
+  it('reserves a 5px band (2px line + 3px bottom offset)', () => {
+    expect(UNDERLINE_BOTTOM_OFFSET).toBe(3);
+    expect(UNDERLINE_BAND_HEIGHT).toBe(UNDERLINE_THICKNESS_BASE + UNDERLINE_BOTTOM_OFFSET);
+    expect(UNDERLINE_BAND_HEIGHT).toBe(5);
   });
 });

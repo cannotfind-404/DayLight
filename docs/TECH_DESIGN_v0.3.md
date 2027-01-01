@@ -693,6 +693,7 @@ v0.3 设计端点（待实现）：
 |---|---|---|
 | GET | `/api/v1/date-underline-markers?from=...&to=...` | 获取日期范围内的横线 |
 | PUT | `/api/v1/date-underline-markers/:date` | 按日期设置单条横线，`color` 为空表示清空横线 |
+| DELETE | `/api/v1/date-underline-markers/:date` | 删除该日期横线，与该日期 `PUT { "color": null }` 结果一致，幂等（无横线时仍返回成功，不返回 404） |
 | GET | `/api/v1/timeline/:date` | 获取选中日期的只读时间记录、分类与颜色 |
 | GET | `/api/v1/timeline-types` | 获取一级类型及子类型树 |
 | PATCH | `/api/v1/timeline-types/:id` | 仅修改一级时间类型颜色 |
