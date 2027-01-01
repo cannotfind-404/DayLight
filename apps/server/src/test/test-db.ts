@@ -5,7 +5,13 @@ import { DatabaseProvider } from '../infrastructure/database/provider.js';
 import { runMigrations } from '../infrastructure/database/migrate.js';
 import { schema } from '../infrastructure/database/schema/index.js';
 
-const TABLES = ['journal_attachment', 'journal', 'date_marker', 'date_note'] as const;
+const TABLES = [
+  'journal_attachment',
+  'journal',
+  'date_marker',
+  'date_note',
+  'date_underline_marker',
+] as const;
 
 export class TestDatabase {
   readonly sqlite: Database.Database;

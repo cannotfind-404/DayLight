@@ -70,7 +70,9 @@ flowchart LR
 
 ## 2. 数据库 ER 图（当前实际存在的表）
 
-当前代码中**实际存在 4 张表**：`journal`、`journal_attachment`、`date_marker`、`date_note`。
+当前代码中**实际存在 5 张表**：`journal`、`journal_attachment`、`date_marker`、`date_note`、`date_underline_marker`。
+
+> 其中 `date_underline_marker` 于 v0.3 阶段 A1 建表（迁移 `0002_date_underline_marker.sql`），对应的 repository / service / routes 与前端展示尚未实现（阶段 A3–A6）。`time_type` / `time_subcategory` / `time_entry` 三张时间线表尚未建表。
 
 ```mermaid
 erDiagram
@@ -105,6 +107,12 @@ erDiagram
         text created_at
         text updated_at
     }
+    date_underline_marker {
+        text id PK "UUID"
+        text date "YYYY-MM-DD；唯一"
+        text color "五色之一"
+        text created_at "无 updated_at"
+    }
 ```
 
 **表关系小结**：
@@ -114,6 +122,7 @@ erDiagram
 | journal ↔ journal_attachment | 1 : N | `journal_attachment.journal_id` 指向 `journal.id`，**应用层保证，无数据库级外键约束** |
 | journal ↔ date_marker | 无直接关系 | 二者通过 `date` 字段在业务上关联，但 `date_marker` **独立存在**，不依赖日记 |
 | journal ↔ date_note | 无直接关系 | `date_note` 按日期独立存在，不依赖日记（与 `date_marker` 同理） |
+| journal ↔ date_underline_marker | 无直接关系 | `date_underline_marker` 按日期独立存在，与日记、颜色标记、笔记三者互不影响 |
 | journal 与「存在标记」 | 派生 | 不存表，由 `findExistingDates` 动态查询得出 |
 
 ---
@@ -201,6 +210,28 @@ CREATE UNIQUE INDEX journal_active_date_unique
 - 唯一索引 `date_note_date_unique ON date_note (date)` → **一个日期只能有一条笔记**。
 - `date_note` 独立于 `journal` 与 `date_marker` 存在：日记删除/进入回收站、颜色标记变更均不影响笔记。
 - 「内容为空即无笔记」由 service 层处理（清空即删除记录），数据库不存空 `content` 记录。
+
+---
+
+### 3.5 `date_underline_marker`（日期横线标记，v0.3 阶段 A1 已建表）
+
+依据：`schema/index.ts`（`dateUnderlineMarker`）、`migrations/0002_date_underline_marker.sql`。
+
+| DB 列名 | TS 属性 | 类型 | 约束 | 业务含义 |
+|---|---|---|---|---|
+| `id` | `id` | text | PRIMARY KEY NOT NULL | 主键，`randomUUID()` 生成；改色时保持不变 |
+| `date` | `date` | text | NOT NULL；**唯一索引** | 横线所属日期，格式 `YYYY-MM-DD` |
+| `color` | `color` | text | NOT NULL | 五色之一（复用 `MARKER_COLORS`） |
+| `created_at` | `createdAt` | text | NOT NULL | 创建时间 |
+
+约束细节：
+
+- 唯一索引 `date_underline_marker_date_unique ON date_underline_marker (date)` → **一个日期至多一条横线**，由数据库保证。
+- **无 `updated_at`**：改色只更新 `color`，不维护更新时间戳（与 `date_marker` 的字段差异，按 `TECH_DESIGN §6.2` 设计）。
+- **无 `deleted_at`**：清空横线直接删除该行，不做软删除。
+- 不保存名称、备注、分类、排序字段或时间线关联 ID。
+- `date_underline_marker` 与 `journal`、`date_marker`、`date_note` 完全解耦，删除日记或改色标记不影响横线。
+- 表已存在但**尚无 repository / service / routes 与前端实现**（阶段 A3–A6 交付），因此当前 API 清单中不含 `/api/v1/date-underline-markers`。
 
 ---
 
@@ -371,13 +402,13 @@ flowchart TD
 ```
 导出包（zip）
 ├── manifest                       ← 元数据：formatVersion、appVersion、exportedAt
-├── database.sqlite                ← SQLite 数据库文件（含全部 4 张表）
+├── database.sqlite                ← SQLite 数据库文件（含全部 5 张表）
 └── attachments/                   ← 全部附件物理文件（按原 filePath 相对路径存放）
 ```
 
 ### 7.2 涉及的既有数据结构
 
-- **数据库**：`journal`、`journal_attachment`、`date_marker`、`date_note` 全部 4 张表（以 `database.sqlite` 文件整体打包）。
+- **数据库**：`journal`、`journal_attachment`、`date_marker`、`date_note`、`date_underline_marker` 全部 5 张表（以 `database.sqlite` 文件整体打包）。整库快照方式与表数量无关，新增表无需改动导出/导入代码。
 - **文件**：`{dataDir}/attachments/` 下的全部附件文件。
 
 ### 7.3 迁移规则（已实现，与现有 schema 的关联）
@@ -405,6 +436,8 @@ flowchart TD
 | 3 | **外键约束** | `journal_attachment.journal_id` **无 DB 级外键**（schema 无 `.references()`，迁移 SQL 无 `FOREIGN KEY`） | PRD §5.3「日记与图片附件通过 ID 关联」，易被理解为有外键 |
 | 4 | **DateMarker 时间戳** | 实际含 `created_at`、`updated_at` | PRD §5.2 未列这两个字段 |
 | 5 | **DateMarker 颜色枚举** | 契约限定 5 色：`terracotta/sage/blue/rose/lavender` | PRD 未列出具体枚举 |
+| 6 | **日期横线标记表** | `date_underline_marker` 已建表（v0.3 阶段 A1，迁移 `0002`），repository / service / routes / 前端待阶段 A3–A6 | PRD §3.1.6 已定义（v0.3 待实现） |
+| 7 | **应用版本来源** | `apps/server/src/app/version.ts` 读取 `apps/server/package.json` 的 `version`（当前 `0.1.0`），不再硬编码常量 | PRD / TECH 此前未约定版本来源，`TECH_DESIGN §12.2.1` 约束 3 已要求禁止硬编码 |
 
 ---
 

@@ -12,6 +12,22 @@
 
 > 每完成一个任务/阶段，在此追加一条记录：完成内容、验证结果与遗留问题。最新记录在最上方。
 
+### 2027-01-01 阶段 A1 完成：`date_underline_marker` 数据层 + `APP_VERSION` 去硬编码
+
+- **A1 数据层：** `schema/index.ts` 新增 `dateUnderlineMarker`（`id` / `date` / `color` / `created_at`，无 `updated_at`、无 `deleted_at`、无排序字段），`uniqueIndex('date_underline_marker_date_unique')` 保证一天至多一条；`npx drizzle-kit generate --name date_underline_marker` 生成迁移 `0002_date_underline_marker.sql`（仅含该表 + 唯一索引，未触碰既有 4 张表），`meta/_journal.json` 记为 `idx 2`；`test/test-db.ts` 的 `TABLES` 增补 `date_underline_marker`。
+- **`APP_VERSION` 去硬编码（用户要求本阶段顺手处理）：** 新增 `apps/server/src/app/version.ts`，从 `apps/server/package.json` 的 `version` 读取并导出 `APP_VERSION`（源码 `src/app/version.ts` 与产物 `dist/app/version.js` 到 package.json 的相对路径一致，均为 `../../package.json`），读取失败退化为 `unknown` 且不阻断启动；`app/index.ts` 删除硬编码常量改为导入。`ExportService` 与 `/api/v1/system/info` 随之使用真实版本，导出包 `manifest.appVersion` 不再恒为 `0.1.0`。
+- **验证结果：** ① `npm run type-check`（contracts build + 三工作区）通过；② `npm test` 25 个测试文件 / 273 个用例全绿；③ 临时校验脚本覆盖 A1 全部四条验收标准并全部 PASS——全新库建表、唯一索引存在、同日第二条被数据库拒绝、`reset()` 清空新表、模拟 v0.2 既有库（预置 0000/0001 与迁移记账）升级后既有 `journal` / `date_marker` / `date_note` 行数与正文零丢失、新表创建、迁移记录累计 3 条；④ 版本解析在源码（tsx）与构建产物（node dist）两条路径均返回 `0.1.0`；⑤ **运行时链路**（事后补验）：临时集成测试走真实 HTTP，`GET /api/v1/system/info` 返回 `0.1.0`、`GET /api/v1/export` 产出包内 `manifest.appVersion` 为 `0.1.0`、`formatVersion` 为 `1`，两者均与 `apps/server/package.json` 的 `version` 相等；⑥ 全仓检索确认生产代码已无硬编码版本常量（仅 `version.ts` 读取 `package.json`，其余命中均为测试自备常量）。临时校验脚本与临时集成测试均用后即删，未留在仓库。
+- **未覆盖项（明确说明）：** `readAppVersion()` 读取失败退化为 `unknown` 的分支未被执行验证（需移动或损坏 `package.json` 才能触发，不宜在仓库内做破坏性验证）。该分支仅影响版本展示与包标识，不阻断启动；如后续需要，可抽出读取函数并注入路径参数后补单测。
+- **文档同步：** `DATA_MODEL.md` 由「4 张表」更新为 5 张（ER 图、关系表、新增 §3.5 字段说明、§7.1/§7.2 表数量、§8 差异清单新增两条）；`PRD §3.4.4` 新增「`manifest` 应用版本必须真实反映产出该包的版本、不得写死常量」；`TECH_DESIGN §12.2.1` 约束 3 描述保持有效。
+- **遗留问题：** `apps/server/package.json` 的 `version` 仍为 `0.1.0`，因此当前包标识仍显示 `0.1.0`。版本号提升属发版决策，需用户确认后统一调整（根与三个工作区 package.json + `CONTRACTS_VERSION`）。A2（contracts）尚未开始。
+
+### 2027-01-01 补打 `v0.2` tag · 新增跨版本长期兼容约束（未改代码）
+
+- **补打 `v0.2` tag：** 仓库此前只有 `v0.1` tag，v0.2 未打 tag，导致无法精确切出「只记日记与标记」的旧版本给不使用时间记录的用户。基准点取 `e468b4b`（v0.2 全量回归验收通过）+ cherry-pick `d638737`（`[FIX]修复文本框高度的bug`，属修 bug 而非新功能，按用户要求计入），生成 commit `83836ad` 并打 annotated tag `v0.2`（`v0.2 MVP2 归档：DateNote + 数据导入导出 + 标记与笔记（含文本框高度修复）`）。已核对该 commit 不含 v0.3 痕迹：无 `docs/PRD_v0.3.md` / `docs/PLAN_v0.3.md`、`MonthCard.vue` 无 `SHOW_JOURNAL_DOT`、迁移仍为 `0000` / `0001`。打 tag 过程使用临时 worktree，未触碰当前分支工作区。
+- **新增 `TECH_DESIGN §12.2.1`「长期兼容约束（跨版本共存）」：** ① 迁移尽量只新增表 / 新增列，不修改、不重命名、不删除既有表与列；确有必要改动旧表（删列、重命名、改类型、新增无默认值非空列等）时，**必须在技术决策阶段向用户提出**，说明必要性、对旧版本的影响与替代方案，经确认后才实施，不得在实现阶段自行决定；② 明确跨版本数据包行为（旧版本导入新版本包不执行迁移也不报错，多出的表静默保留、界面不可见，数据不丢失），跨版本交接须提前说明；③ 导出包 manifest 的 `appVersion` 禁止硬编码，当前 `APP_VERSION = '0.1.0'` 需在 v0.3 改为构建期注入。同时在 §12.1 迁移要求中加一条指向 §12.2.1 的入口。
+- **验证结果：** `git tag -l` 现为 `v0.1` / `v0.2`；`git worktree list` 仅剩主工作区；工作区干净。代码零改动。
+- **遗留问题：** `APP_VERSION` 构建注入尚未实施（已写入 `TECH_DESIGN §12.2.1` 约束 3），可在阶段 A1 顺手改掉或在 F2 收尾处理。
+
 ### 2027-01-01 文档索引合并为单一事实源 · `AGENTS.md` 唯一定义
 
 - **用户决策：** 采纳「索引合并」建议，文档清单只维护一处。
@@ -152,10 +168,10 @@
 
 - **涉及范围：** `apps/server/src/infrastructure/database/schema/index.ts` 新增 `dateUnderlineMarker`（`id` / `date` / `color` / `created_at`，**无** `updated_at`、无 `deleted_at`、无排序字段）；`date` 建 `UNIQUE`；生成 migration `0002_*`（仅此一张表，见 §5 M1）；`apps/server/src/test/test-db.ts` 的 `TABLES` 增补新表（子表在前，保证 `DELETE` 顺序不撞外键）。
 - **验收标准：**
-  - [ ] 字段与 `TECH_DESIGN §6.2` DateUnderlineMarker 完全一致，未多加任何列。
-  - [ ] `UNIQUE(date)` 在数据库层生效：同日插入第二条被拒绝。
-  - [ ] 迁移在全新环境与既有库升级两种路径下均可应用，既有数据零丢失。
-  - [ ] `TestDatabase.reset()` 覆盖新表，跨用例不残留。
+  - [x] 字段与 `TECH_DESIGN §6.2` DateUnderlineMarker 完全一致，未多加任何列。
+  - [x] `UNIQUE(date)` 在数据库层生效：同日插入第二条被拒绝。
+  - [x] 迁移在全新环境与既有库升级两种路径下均可应用，既有数据零丢失。
+  - [x] `TestDatabase.reset()` 覆盖新表，跨用例不残留。
 
 #### A2 contracts：`date-underline-marker`
 

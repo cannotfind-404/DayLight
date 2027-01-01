@@ -21,10 +21,8 @@ import { ExportService } from '../modules/data-transfer/export.service.js';
 import { createExportRouter } from '../modules/data-transfer/export.routes.js';
 import { ImportService } from '../modules/data-transfer/import.service.js';
 import { createImportRouter } from '../modules/data-transfer/import.routes.js';
+import { APP_VERSION } from './version.js';
 import type { DataPaths } from './paths.js';
-
-// 应用版本：与 package.json 对齐，供 /api/v1/system/info 返回（v0.1 暂用常量，后续可改为读取构建注入值）
-const APP_VERSION = '0.1.0';
 
 // 创建 Express 应用；provider 统一管理当前数据库连接（导入换库后 Repository/Service 自动使用新连接），
 // paths 提供数据目录（系统信息展示、附件读写、导出打包）
